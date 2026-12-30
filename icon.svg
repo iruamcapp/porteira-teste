@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <title>Porteira</title>
+  <rect width="512" height="512" fill="#b4410e"/>
+  <g fill="#f4e3c1">
+    <rect x="92" y="150" width="34" height="250" rx="10"/>
+    <rect x="386" y="150" width="34" height="250" rx="10"/>
+    <rect x="126" y="178" width="260" height="30" rx="8"/>
+    <rect x="126" y="246" width="260" height="30" rx="8"/>
+    <rect x="126" y="314" width="260" height="30" rx="8"/>
+    <rect x="236" y="178" width="28" height="166" rx="8"/>
+    <rect x="114" y="244" width="296" height="30" rx="8" transform="rotate(-31 262 259)"/>
+  </g>
+</svg>

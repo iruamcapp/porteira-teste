@@ -1,0 +1,114 @@
+// Desenho do silo (SVG). Parado, mostra o nível; para leitura, arrasta-se uma marca em cada parede.
+import { el } from './comum.js';
+import { MODELOS, raioEm, alturaMaxima, descreverAltura } from '../silo.js';
+
+const K = 44; // pontos por metro: os três silos na mesma escala
+const ALTO = alturaMaxima(MODELOS[6]);
+const PERNA = 44, TOPO = 24, LADO = 34;
+const PASSO = 0.05;
+const CHAO = TOPO + ALTO * K + PERNA;
+let contador = 0;
+
+/** Largura dividida pela altura do desenho parado, por modelo. */
+export const PROPORCAO = Object.fromEntries(Object.entries(MODELOS).map(([k, m]) => [k, (2 * m.raio * K + 8) / (ALTO * K + PERNA + TOPO)]));
+
+function svg(modelo, h1, h2, { estimado, editavel }) {
+  const m = MODELOS[modelo];
+  const R = m.raio * K;
+  const lado = editavel ? LADO : 4;
+  const largura = 2 * R + 2 * lado;
+  const cx = largura / 2;
+  const boca = CHAO - PERNA;
+  const Y = (z) => boca - z * K;
+  const X = (z, sinal) => cx + sinal * raioEm(m, z) * K;
+  const max = alturaMaxima(m), corpo = m.funil + m.anel * m.aneis;
+  const paredes = (h, sinal) => [0, m.funil, corpo, max].filter((z) => z < h).concat(h).map((z) => `${X(z, sinal).toFixed(1)},${Y(z).toFixed(1)}`);
+  const contorno = [...paredes(max, -1), ...paredes(max, 1).reverse()].join(' ');
+  const padrao = `graos-${++contador}`;
+  const cheio = h1 > 0.005 || h2 > 0.005;
+
+  let o = `<svg viewBox="0 ${(CHAO - ALTO * K - PERNA - TOPO + 8).toFixed(0)} ${largura.toFixed(0)} ${(ALTO * K + PERNA + TOPO).toFixed(0)}" aria-hidden="${!editavel}">`
+    + `<defs><pattern id="${padrao}" width="10" height="10" patternUnits="userSpaceOnUse"><rect width="10" height="10" class="racao-fundo"/><circle cx="3" cy="3" r="1.4" class="racao-grao"/><circle cx="8" cy="7" r="1.4" class="racao-grao"/></pattern></defs>`;
+  o += [-R + 5, R - 5].map((dx) => `<line x1="${cx + dx}" y1="${Y(m.funil)}" x2="${cx + dx}" y2="${CHAO}" class="perna"/>`).join('');
+  o += `<polygon points="${contorno}" class="chapa"/>`;
+  if (cheio) o += `<polygon points="${[...paredes(h1, -1), ...paredes(h2, 1).reverse()].join(' ')}" fill="url(#${padrao})" opacity="${estimado ? 0.75 : 1}"/>`;
+  for (let k = 0; k <= m.aneis; k++) o += `<line x1="${cx - R}" y1="${Y(m.funil + k * m.anel)}" x2="${cx + R}" y2="${Y(m.funil + k * m.anel)}" class="anel"/>`;
+  o += `<polygon points="${contorno}" class="contorno"/><rect x="${cx - m.boca * K - 2}" y="${boca}" width="${2 * m.boca * K + 4}" height="9" class="boca"/>`;
+  if (cheio) o += `<line x1="${X(h1, -1)}" y1="${Y(h1)}" x2="${X(h2, 1)}" y2="${Y(h2)}" class="superficie${estimado ? ' estimada' : ''}"/>`;
+  if (editavel) {
+    for (const [sinal, h, nome] of [[-1, h1, 'esquerda'], [1, h2, 'direita']]) {
+      const x = cx + sinal * (R + 15);
+      o += `<g role="slider" tabindex="0" data-lado="${sinal}" aria-label="Nível na parede ${nome}" aria-valuemin="0" aria-valuemax="${max.toFixed(2)}" aria-valuenow="${h.toFixed(2)}" aria-valuetext="${descreverAltura(m, h)}">`
+        + `<line x1="${x}" y1="${Y(h)}" x2="${X(h, sinal)}" y2="${Y(h)}" class="guia"/><circle cx="${x}" cy="${Y(h)}" r="15" class="pega"/>`
+        + `<path d="M${x - 6} ${Y(h) - 3.5}h12M${x - 6} ${Y(h) + 3.5}h12" class="pega-risco"/></g>`;
+    }
+  }
+  return `${o}</svg>`;
+}
+
+/** Desenho parado, pequeno. */
+export function miniSilo(modelo, h1, h2, estimado) {
+  const caixa = el('div', { class: `silo-mini m${modelo}` });
+  caixa.innerHTML = svg(modelo, h1, h2, { estimado });
+  return caixa;
+}
+
+/**
+ * Editor do nível. `valor` é { h1, h2 } e é alterado no lugar; `aoMudar` é chamado a cada ajuste.
+ */
+export function editorNivel(modelo, valor, aoMudar) {
+  const m = MODELOS[modelo];
+  const max = alturaMaxima(m);
+  const palco = el('div', { class: 'palco-silo' });
+  const textos = [el('p', {}), el('p', {})];
+  function desenhar() {
+    palco.innerHTML = svg(modelo, valor.h1, valor.h2, { editavel: true });
+    textos[0].textContent = descreverAltura(m, valor.h1);
+    textos[1].textContent = descreverAltura(m, valor.h2);
+  }
+  function mudar(sinal, h) {
+    valor[sinal < 0 ? 'h1' : 'h2'] = Math.round(Math.min(max, Math.max(0, h)) * 100) / 100;
+    desenhar();
+    aoMudar();
+  }
+
+  let arrastando = null;
+  const ponto = (ev) => {
+    const s = palco.querySelector('svg');
+    const p = s.createSVGPoint();
+    p.x = ev.clientX;
+    p.y = ev.clientY;
+    return { p: p.matrixTransform(s.getScreenCTM().inverse()), meio: s.viewBox.baseVal.width / 2 };
+  };
+  const altura = (y) => (CHAO - PERNA - y) / K;
+  palco.addEventListener('pointerdown', (ev) => {
+    const { p, meio } = ponto(ev);
+    arrastando = p.x < meio ? -1 : 1;
+    palco.setPointerCapture(ev.pointerId);
+    mudar(arrastando, altura(p.y));
+    ev.preventDefault();
+  });
+  palco.addEventListener('pointermove', (ev) => { if (arrastando) mudar(arrastando, altura(ponto(ev).p.y)); });
+  palco.addEventListener('pointerup', () => { arrastando = null; });
+  palco.addEventListener('pointercancel', () => { arrastando = null; });
+  palco.addEventListener('keydown', (ev) => {
+    const sinal = Number(ev.target.closest('[data-lado]')?.dataset.lado);
+    const d = { ArrowUp: PASSO, ArrowRight: PASSO, ArrowDown: -PASSO, ArrowLeft: -PASSO }[ev.key];
+    if (!sinal || d == null) return;
+    ev.preventDefault();
+    mudar(sinal, valor[sinal < 0 ? 'h1' : 'h2'] + d);
+    palco.querySelector(`[data-lado="${sinal}"]`).focus();
+  });
+
+  const lado = (sinal, nome, texto) => {
+    const chave = sinal < 0 ? 'h1' : 'h2';
+    return el('div', { class: 'lado' }, el('strong', {}, nome), texto,
+      el('div', { class: 'botoes' },
+        el('button', { type: 'button', 'aria-label': `Baixar 5 cm, parede ${nome.toLowerCase()}`, onclick: () => mudar(sinal, valor[chave] - PASSO) }, '▼'),
+        el('button', { type: 'button', 'aria-label': `Subir 5 cm, parede ${nome.toLowerCase()}`, onclick: () => mudar(sinal, valor[chave] + PASSO) }, '▲')));
+  };
+  desenhar();
+  return el('div', { class: 'editor-nivel' }, palco,
+    el('div', { class: 'lados' }, lado(-1, 'Esquerda', textos[0]), lado(1, 'Direita', textos[1])),
+    el('button', { type: 'button', class: 'largo', onclick: () => { valor.h1 = 0; mudar(1, 0); } }, 'Silo vazio'));
+}

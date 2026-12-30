@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Porteira teste</title>
+<meta name="description" content="Porteira: gestão da propriedade. Histórico, estatísticas e IEP dos lotes de frango de corte, por aviário">
+<meta name="theme-color" content="#eef1f3">
+<script>
+  // Aparência antes de desenhar, para não piscar branco no escuro (mesma chave do js/ui/tema.js).
+  (function () {
+    var t = null;
+    try { t = localStorage.getItem('porteira-teste-v1-tema'); } catch (e) { /* segue o celular */ }
+    var escuro = t === 'escuro' || (t !== 'claro' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+    document.documentElement.dataset.tema = escuro ? 'escuro' : 'claro';
+  })();
+</script>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="stylesheet" href="css/estilo.css">
+</head>
+<body>
+<div id="falha" role="alert" hidden></div>
+<button type="button" id="nova-versao" hidden>Tem versão nova, toque pra atualizar</button>
+<p id="teste" hidden>Versão de teste. Os dados daqui são separados do app principal.</p>
+<button type="button" id="volta" hidden>‹ Voltar</button>
+<main id="conteudo"></main>
+<div id="ferramentas"></div>
+
+<nav class="abas" aria-label="Abas">
+  <button type="button" data-aba="painel" aria-current="page">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7v9h-6v-6H9v6H3z"/></svg>
+    Painel
+  </button>
+  <button type="button" data-aba="lotes">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h3v3H4zm5 0h11v3H9zm-5 5h3v3H4zm5 0h11v3H9zm-5 5h3v3H4zm5 0h11v3H9z"/></svg>
+    Lotes
+  </button>
+  <button type="button" data-aba="lancar" class="mais" aria-label="Lançar"><span aria-hidden="true">+</span></button>
+  <button type="button" data-aba="notas">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h10l4 4v14H5zm3 8h8v2H8zm0 4h8v2H8zm0-8h5v2H8z"/></svg>
+    Notas
+  </button>
+  <button type="button" data-aba="mais">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9.6a2.4 2.4 0 100 4.8 2.4 2.4 0 000-4.8zm7 0a2.4 2.4 0 100 4.8 2.4 2.4 0 000-4.8zm7 0a2.4 2.4 0 100 4.8 2.4 2.4 0 000-4.8z"/></svg>
+    Mais
+  </button>
+</nav>
+
+<div id="aviso" role="status" aria-live="polite"></div>
+
+<noscript><p style="padding:16px">Este aplicativo precisa de JavaScript ativado.</p></noscript>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

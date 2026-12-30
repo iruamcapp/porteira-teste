@@ -1,0 +1,15 @@
+{
+  "name": "Porteira teste",
+  "short_name": "Porteira teste",
+  "description": "Gestão da propriedade: histórico, estatísticas e IEP dos lotes de frango de corte",
+  "lang": "pt-BR",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#eef1f3",
+  "theme_color": "#0b7a5c",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
