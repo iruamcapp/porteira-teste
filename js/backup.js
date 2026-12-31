@@ -10,7 +10,7 @@ const ERRO = 'Este arquivo não é um backup válido do app de IEP.';
 
 /** `fotos`: { idDoLote: 'data:image/jpeg;base64,...' }, as folhas dos acertos (opcional). */
 export function exportarBackup(estado, fotos = {}) {
-  return JSON.stringify({ app: 'iep', versao: 2, exportadoEm: new Date().toISOString(), estado, ...(Object.keys(fotos).length && { fotos }) }, null, 2);
+  return JSON.stringify({ app: estado.lotes.some((l) => l.id.startsWith('exemplo-')) ? 'porteira-exemplo' : 'iep', versao: 2, exportadoEm: new Date().toISOString(), estado, ...(Object.keys(fotos).length && { fotos }) }, null, 2);
 }
 
 const FOTO = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
@@ -20,7 +20,7 @@ const fotosBoas = (f) => (f && typeof f === 'object' ? Object.fromEntries(Object
 export function lerBackup(texto) {
   let dados;
   try { dados = JSON.parse(texto); } catch { throw new Error(ERRO); }
-  if (dados?.app !== 'iep') throw new Error(ERRO);
+  if (!['iep', 'porteira-exemplo'].includes(dados?.app)) throw new Error(ERRO);
   const limpo = separarDefeituosos(dados.estado);
   if (ehEstadoValido(limpo)) {
     const { defeituosos = [], ...estado } = limpo;

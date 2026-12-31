@@ -1,6 +1,6 @@
 // Guarda os arquivos do app para funcionar sem internet.
 // Ao mudar qualquer arquivo do app, aumente a versão do CACHE para os celulares baixarem a nova versão.
-const CACHE = 'porteira-teste-v14';
+const CACHE = 'porteira-teste-v15';
 // Ferramentas de leitura de acertos (~11 MB): não entram na instalação; são guardadas na primeira importação.
 const CACHE_LEITOR = 'porteira-teste-leitor-v1';
 const LEITOR = /\/js\/vendor\/(tesseract|pdfjs)\//;
@@ -12,6 +12,8 @@ const ARQUIVOS = [
   './css/estilo.css',
   './js/app.js',
   './js/versao.js',
+  './js/exemplo.js',
+  './js/exemplo-dados.js',
   './js/painel.js',
   './js/notas.js',
   './js/resumo-lote.js',

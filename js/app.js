@@ -1,4 +1,5 @@
 // Ponto de entrada: guarda o estado, salva a cada mudança e troca de aba.
+import { ligarExemplo } from './exemplo.js';
 import { carregarComAviso, salvar, CHAVE } from './estado.js';
 import * as abaPainel from './ui/painel.js';
 import * as abaLancar from './ui/lancar.js';
@@ -187,6 +188,7 @@ window.addEventListener('resize', () => {
 });
 
 document.getElementById('teste').hidden = !TESTE;
+ligarExemplo(app);
 desenhar();
 // Voltando para o app (outro dia, outra hora), os dias e os níveis dos silos são recalculados.
 document.addEventListener('visibilitychange', () => {

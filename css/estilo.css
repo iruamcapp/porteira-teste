@@ -815,3 +815,8 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
   table.anos td[data-r]::before { content: attr(data-r); display: block; color: var(--muted); font-size: .76rem; font-weight: 500; }
 }
 #aviso { width: max-content; max-width: min(420px, calc(100vw - 32px)); }
+
+/* Só na versão de teste: faixa dos dados de exemplo */
+#teste.exemplo { display: flex; align-items: center; justify-content: center; gap: 6px 14px; padding: 6px 12px; text-align: left; font-weight: 500; }
+#teste.exemplo strong { display: block; font-size: .95rem; }
+#teste.exemplo button { flex: none; min-height: 44px; padding: 0 14px; font-size: .9rem; font-weight: 700; }
