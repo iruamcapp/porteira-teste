@@ -2,12 +2,11 @@
 // `juntarDados` faz as contas uma vez por desenho; os quadros só mostram.
 import { el } from './comum.js';
 import { hojeISO } from './hoje.js';
-import { miniSilo, PROPORCAO } from './desenho-silo.js';
+import { miniSilo, proporcao, escalaDe } from './desenho-silo.js';
 import { previsao, toneladas, alturas } from './silos.js';
 import { mandarCopia } from './copia.js';
 import * as A from '../andamento.js';
 import * as R from '../racao.js';
-import { MODELOS, capacidade } from '../silo.js';
 import { linhaDoDia, minutosDeEscuro } from '../luz.js';
 import { horasDeEscuro } from './luz.js';
 import { pesoIdeal } from '../tabelas.js';
@@ -16,7 +15,7 @@ import { indicadores } from '../lancamento.js';
 import { listarLotes, proximoNumero } from '../estado.js';
 import { ranking, resumo } from '../estatisticas.js';
 import { diasDesde } from '../backup.js';
-import { notasDe, pendentes, alternarTarefa } from '../notas.js';
+import { notasDe, pendentes, alternarTarefa, emOrdem } from '../notas.js';
 
 const LINHAGEM = { COBB: 'Cobb', ROSS: 'Ross', HUBBARD: 'Hubbard' };
 
@@ -69,7 +68,8 @@ const coluna = (valor, nome, classe = '') => el('div', {}, el('b', { class: `n $
 const colunas = (...c) => el('div', { class: 'q-cols', style: `--n:${c.filter(Boolean).length}` }, c.filter(Boolean));
 const semLote = (w) => (w === 1 ? pequeno('cruz', '—', 'sem lote') : [rot('Sem lote aberto'), texto('Toque para iniciar um lote.')]);
 const pct = (n, casas = 1) => `${formatar(n, casas)}%`;
-const curto = (x) => x.nome.replace('Silo ', 'S');
+/** Nome que cabe num quadro pequeno: S1, S2... ou o nome que ele deu, se for curto. */
+const curto = (d, x) => { const n = R.nomeProprio(x); return n && n.length <= 6 ? n : `S${d.p.silos.lista.findIndex((y) => y.id === x.id) + 1}`; };
 const dias = (n) => `${n} ${n === 1 ? 'dia' : 'dias'}`;
 
 // ---------- Gráficos ----------
@@ -111,15 +111,15 @@ function curvaPeso(d, W, H) {
 
 // ---------- Silos ----------
 /** Desenho do silo com no máximo W x H pontos, sem perder a proporção. */
-function desenho(x, W, H, aberto) {
-  const alto = Math.floor(Math.min(H, W / PROPORCAO[x.modelo]));
+function desenho(x, W, H, aberto, escala = escalaDe([x])) {
+  const alto = Math.floor(Math.min(H, W / proporcao(x, escala)));
   const [h1, h2] = alturas(x);
-  const caixa = miniSilo(x.modelo, h1, h2, !x.real);
+  const caixa = miniSilo(x, h1, h2, !x.real, escala);
   caixa.classList.add('no-quadro');
   if (aberto) caixa.classList.add('aberto');
   const s = caixa.querySelector('svg');
   s.style.height = `${alto}px`;
-  s.style.width = `${alto * PROPORCAO[x.modelo]}px`;
+  s.style.width = `${alto * proporcao(x, escala)}px`;
   return caixa;
 }
 const siloAberto = (d) => (d.p.parado ? null : R.acharSilo(d.p.silos, d.p.silos.aberto));
@@ -136,6 +136,13 @@ function fraseSeca(d, comNome) {
   return comNome ? `${a.silo.nome} ${t}` : t[0].toUpperCase() + t.slice(1);
 }
 
+/** A frase mais completa que cabe numa linha de `W` pontos. */
+function fraseSecaCurta(d, comNome, W) {
+  const a = d.p.aberto;
+  const frases = [comNome && fraseSeca(d, true), fraseSeca(d, false), a && !a.secou && `Seca ${R.quandoSeca(d.agora, a.inicio)}`].filter(Boolean);
+  return frases.find((f) => f.length * 6.7 <= W - 16) ?? frases.at(-1);
+}
+
 function silos({ w, h, W, H, d }) {
   const { lista } = d.p.silos;
   if (!lista.some((x) => x.quando)) return w === 1 ? pequeno('silo', 'Ler', 'os silos') : [rot('Silos'), texto('Leia o nível dos silos para ver aqui.')];
@@ -144,39 +151,39 @@ function silos({ w, h, W, H, d }) {
     const total = pequeno('silo', toneladas(d.p.totalKg), 'de ração');
     if (h === 1) return total;
     const x = ab ?? lista[0];
-    return [...total, desenho(x, W, H - 112, true), el('b', { class: 'n' }, ton(d, x)), el('span', { class: 'm' }, ab ? `${curto(x)} aberto` : curto(x))];
+    return [...total, desenho(x, W, H - 112, true), el('b', { class: 'n' }, ton(d, x)), el('span', { class: 'm' }, ab ? `${curto(d, x)} aberto` : curto(d, x))];
   }
   if (h === 1) {
     return [rot(w === 2 ? 'Silos (t)' : 'Silos', w > 2 ? `${toneladas(d.p.totalKg)} no total` : ''),
-      colunas(...lista.map((x) => coluna(w === 2 ? ton(d, x).replace(' t', '') : ton(d, x), w >= 4 && x === ab ? `${curto(x)} aberto` : curto(x), x === ab ? 'ab' : '')))];
+      colunas(...lista.map((x) => coluna(w === 2 ? ton(d, x).replace(' t', '') : ton(d, x), w >= 4 && x === ab ? `${curto(d, x)} aberto` : curto(d, x), x === ab ? 'ab' : '')))];
   }
   if (w === 2) {
     const x = ab ?? lista[0];
     const alto = H - 18 - 40;
     return [rot('Silos', toneladas(d.p.totalKg)),
       el('div', { class: 'q-silo', style: `height:${alto}px` }, desenho(x, W * 0.45, alto, true),
-        el('div', {}, el('span', { class: 'm' }, ab ? `${curto(x)} aberto` : curto(x)), el('b', { class: 'n' }, ton(d, x)),
-          lista.filter((y) => y !== x).map((y) => el('span', { class: 'm' }, `${curto(y)} ${ton(d, y)}`)))),
+        el('div', {}, el('span', { class: 'm' }, ab ? `${curto(d, x)} aberto` : curto(d, x)), el('b', { class: 'n' }, ton(d, x)),
+          lista.filter((y) => y !== x).map((y) => el('span', { class: 'm' }, `${curto(d, y)} ${ton(d, y)}`)))),
       el('p', { class: 'q-alerta duas-linhas' }, fraseSeca(d, false))];
   }
   const alto = H - 18 - 28 - 34;
   return [rot('Silos', `${toneladas(d.p.totalKg)} no total`),
-    el('div', { class: 'q-tres' }, lista.map((x) => el('div', { class: x === ab ? 'ab' : '' }, desenho(x, W / 3 - 6, alto, x === ab),
-      el('b', { class: 'n' }, kgs(d, x)), el('span', { class: 'm' }, x === ab ? `${curto(x)} aberto` : curto(x))))),
-    el('p', { class: 'q-alerta' }, fraseSeca(d, w > 3))];
+    el('div', { class: 'q-tres' }, lista.map((x) => el('div', { class: x === ab ? 'ab' : '' }, desenho(x, W / 3 - 6, alto, x === ab, escalaDe(lista)),
+      el('b', { class: 'n' }, kgs(d, x)), el('span', { class: 'm' }, x === ab ? `${curto(d, x)} aberto` : curto(d, x))))),
+    el('p', { class: 'q-alerta' }, fraseSecaCurta(d, w > 3, W))];
 }
 
 function silo({ w, h, W, H, d, q }) {
   const x = R.acharSilo(d.p.silos, q.silo) ?? d.p.silos.lista[0];
   const aberto = siloAberto(d) === x;
-  if (!x.quando) return w === 1 ? pequeno('silo', 'Ler', curto(x)) : [rot(x.nome), texto('Leia o nível deste silo.')];
+  if (!x.quando) return w === 1 ? pequeno('silo', 'Ler', curto(d, x)) : [rot(x.nome), texto('Leia o nível deste silo.')];
   const kg = R.kgDo(d.p.silos, x);
-  const cabe = capacidade(MODELOS[x.modelo]) * d.p.silos.densidade[x.tipo];
+  const cabe = R.cabeKg(d.p.silos, x);
   const parte = Math.min(100, (kg / cabe) * 100);
   const marca = aberto ? 'aberto' : '';
   if (w === 1) {
-    if (h === 1) return pequeno('silo', kg < 10000 ? `${formatar(kg, 0)} kg` : toneladas(kg), aberto ? `${curto(x)} aberto` : curto(x));
-    return [el('span', { class: 'm' }, aberto ? `${curto(x)} aberto` : x.nome), desenho(x, W, H - 54, aberto), el('b', { class: 'n' }, toneladas(kg)), el('span', { class: 'm' }, R.TIPOS[x.tipo])];
+    if (h === 1) return pequeno('silo', kg < 10000 ? `${formatar(kg, 0)} kg` : toneladas(kg), aberto ? `${curto(d, x)} aberto` : curto(d, x));
+    return [el('span', { class: 'm' }, aberto ? `${curto(d, x)} aberto` : x.nome), desenho(x, W, H - 54, aberto), el('b', { class: 'n' }, toneladas(kg)), el('span', { class: 'm' }, R.TIPOS[x.tipo])];
   }
   if (h === 1) {
     return [rot(x.nome, marca), grande(formatar(kg, 0), 'kg', 21),
@@ -193,13 +200,13 @@ function silo({ w, h, W, H, d, q }) {
 function seca({ w, h, H, d }) {
   const a = d.p.aberto;
   if (!a || a.secou) {
-    if (w === 1) return pequeno('gota', a ? 'Secou?' : '—', a ? curto(a.silo) : 'p/ secar', Boolean(a));
+    if (w === 1) return pequeno('gota', a ? 'Secou?' : '—', a ? curto(d, a.silo) : 'p/ secar', Boolean(a));
     return [rot('Próximo a secar'), texto(d.lidos || a ? fraseSeca(d, true) : 'Leia os silos para saber.', a ? 'ruim' : '')];
   }
   const { h1, h2 } = R.horasDaFaixa(d.agora, a.inicio, a.fim);
   const urgente = h1 < 48 ? 'ruim' : '';
   if (w === 1) {
-    const base = pequeno('gota', h1 >= 100 ? dias(Math.floor(h1 / 24)) : `${h1}-${h2} h`, `${curto(a.silo)} seca`, h1 < 48);
+    const base = pequeno('gota', h1 >= 100 ? dias(Math.floor(h1 / 24)) : `${h1}-${h2} h`, `${curto(d, a.silo)} seca`, h1 < 48);
     return h === 1 ? base : [...base, el('span', { class: 'm q-livre' }, R.quandoSeca(d.agora, a.inicio))];
   }
   const lembrete = R.horaDoLembrete(a.inicio, d.p.sono, d.agora, a.fim);
@@ -340,16 +347,16 @@ function lancar({ w, h, app }) {
 function listaTarefas(tarefas, alto, app) {
   const duas = tarefas.length * 40 <= alto;
   return tarefas.slice(0, Math.max(1, Math.floor(alto / (duas ? 40 : 32)))).map((t) => el('label', { class: `q-tarefa q-acao${t.feita ? ' feita' : ''}${duas ? ' duas' : ''}` },
-    el('input', { type: 'checkbox', checked: t.feita, onchange: () => app.alterar((e) => alternarTarefa(e, t.id)) }), el('span', {}, t.texto)));
+    el('input', { type: 'checkbox', checked: t.feita, onchange: () => app.alterar((e) => alternarTarefa(e, t.id)) }), el('span', {}, t.dia && !t.feita ? el('b', {}, `${t.dia.slice(8)}/${t.dia.slice(5, 7)}${t.hora ? ` ${t.hora}` : ''} `) : null, t.texto)));
 }
 
 function notas({ w, h, H, d, app }) {
   const { tarefas, texto: anotado } = d.notas;
   const falta = pendentes(d.notas);
-  const ordem = [...falta, ...tarefas.filter((t) => t.feita)];
+  const ordem = emOrdem(tarefas).filter((t) => !t.naoDeu);
   if (w === 1) {
     const base = pequeno('check', String(falta.length), falta.length === 1 ? 'pendente' : 'pendentes');
-    return h > 1 && falta.length ? [...base, el('span', { class: 'm q-livre cortar', style: `--l:${(h - 1) * 5}` }, falta[0].texto)] : base;
+    return h > 1 && falta.length ? [...base, el('span', { class: 'm q-livre cortar', style: `--l:${(h - 1) * 5}` }, ordem[0].texto)] : base;
   }
   const vazio = 'Nenhuma tarefa. Toque para escrever.';
   if (w === 4 && h >= 3) {
@@ -408,12 +415,12 @@ export function abrirQuadro(q, app) {
   const semNada = !app.estado.silos;
   ({
     silos: () => app.irPara('silos', { tela: semNada ? 'ler' : 'lista' }),
-    silo: () => app.irPara('silos', { tela: semNada ? 'ler' : 'lista' }),
+    silo: () => app.irPara('silos', { tela: 'um', silo: q.silo }),
     seca: () => app.irPara('silos', { tela: semNada ? 'ler' : 'lista' }),
     lote: () => noLote('lote'),
     peso: () => noLote(aberto?.pesagens && Object.keys(aberto.pesagens).length ? 'lote' : 'peso'),
     mort: () => noLote('mortes'),
-    iep: () => noLote('lote'),
+    iep: () => noLote('iep'),
     luz: () => noLote('luz'),
     lancar: () => app.irPara('lancar'),
     notas: () => app.irPara('notas'),

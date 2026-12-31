@@ -1,11 +1,14 @@
 // Cópia de segurança pelo "compartilhar" do celular (o produtor escolhe o Drive). Sem login em lugar nenhum.
 import { el } from './comum.js';
 import { exportarBackup, NOME_BACKUP } from '../backup.js';
+import { fotosDosLotes } from '../fotos.js';
+
+const conteudo = async (app) => exportarBackup(app.estado, await fotosDosLotes(app.estado.lotes));
 
 const marcarFeito = (app) => app.alterar((e) => ({ ...e, ultimoBackup: new Date().toISOString() }), ['painel', 'lotes', 'configuracoes'].includes(app.aba));
 
-export function salvarArquivo(app) {
-  const url = URL.createObjectURL(new Blob([exportarBackup(app.estado)], { type: 'text/plain' }));
+export async function salvarArquivo(app) {
+  const url = URL.createObjectURL(new Blob([await conteudo(app)], { type: 'text/plain' }));
   const a = el('a', { href: url, download: NOME_BACKUP });
   document.body.append(a);
   a.click();
@@ -16,7 +19,7 @@ export function salvarArquivo(app) {
 }
 
 export async function mandarCopia(app) {
-  const arquivo = new File([exportarBackup(app.estado)], NOME_BACKUP, { type: 'text/plain' });
+  const arquivo = new File([await conteudo(app)], NOME_BACKUP, { type: 'text/plain' });
   if (!navigator.canShare?.({ files: [arquivo] })) { salvarArquivo(app); return; }
   try {
     await navigator.share({ files: [arquivo], title: 'Porteira backup' });

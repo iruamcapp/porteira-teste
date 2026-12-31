@@ -1,10 +1,18 @@
-// Geometria dos silos Avioeste. Alturas em metros, medidas na parede a partir da boca do funil.
+// Geometria dos silos Avioeste (o número de anéis pode mudar em cada silo). Alturas em metros, medidas na parede a partir da boca do funil.
 // O volume é somado em fatias finas (vale no funil, nos anéis e no telhado, com a ração reta ou inclinada).
 
 export const MODELOS = {
   6: { raio: 1.42, boca: 0.225, funil: 2.365, anel: 0.85, aneis: 4, telhado: 0.82 },
   4: { raio: 1.1325, boca: 0.225, funil: 1.83, anel: 0.85, aneis: 2, telhado: 0.77 },
 };
+
+export const ANEIS_MAX = 6;
+
+/** Medidas de um silo guardado: o modelo (pés) com os anéis que ele tem. */
+export function medidas({ modelo, aneis }) {
+  const m = MODELOS[modelo];
+  return Number.isInteger(aneis) && aneis >= 1 && aneis <= ANEIS_MAX ? { ...m, aneis } : m;
+}
 
 export const alturaMaxima = (m) => m.funil + m.anel * m.aneis + m.telhado;
 

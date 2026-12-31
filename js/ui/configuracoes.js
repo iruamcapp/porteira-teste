@@ -3,6 +3,7 @@ import { el, campo, confirmar, dataBR } from './comum.js';
 import { adicionarAviario, renomearAviario, excluirAviario } from '../estado.js';
 import { lerBackup, juntar, resolverConflitos, diferencas } from '../backup.js';
 import { mandarCopia, salvarArquivo } from './copia.js';
+import { trazerFotos, apagarFoto } from '../fotos.js';
 import { editorLuz } from './luz.js';
 import { copiarPrograma } from '../luz.js';
 import { SONO_PADRAO } from '../racao.js';
@@ -13,7 +14,7 @@ let baseLuz = null; // modelo gravado quando o rascunho começou
 export function desenhar(container, app) {
   container.replaceChildren(
     el('h1', {}, 'Ajustes'),
-    el('div', { class: 'painel' }, secaoAparencia(app), secaoAviarios(app), secaoLuz(app), secaoSono(app), secaoBackup(app)),
+    el('div', { class: 'painel' }, secaoAparencia(app), secaoAviarios(app), secaoSilos(app), secaoLuz(app), secaoSono(app), secaoBackup(app)),
   );
 }
 
@@ -63,7 +64,9 @@ function secaoAviarios(app) {
       type: 'button', class: 'pequeno perigo',
       onclick: () => {
         if (!confirmar(`Excluir o ${a.nome}? Todos os lotes dele serão apagados.`)) return;
+        const fotos = app.estado.lotes.filter((l) => l.aviarioId === a.id).map((l) => l.id);
         app.alterar((e) => excluirAviario(e, a.id));
+        fotos.forEach(apagarFoto);
         app.avisar(`${a.nome} excluído.`);
       },
     }, 'Excluir'));
@@ -75,6 +78,11 @@ function secaoAviarios(app) {
     el('div', { class: 'linha-add' }, novo, el('button', { type: 'button', class: 'primario', onclick: adicionar }, 'Adicionar')),
     erro);
 }
+
+const secaoSilos = (app) => el('section', { class: 'card' },
+  el('h2', {}, 'Silos'),
+  el('p', { class: 'dica', style: 'margin:0 0 12px' }, 'Nome, ordem, tamanho, anéis e quanto cabe.'),
+  el('button', { type: 'button', class: 'largo', onclick: () => app.irPara('silos', { tela: 'editar' }) }, 'Editar silos'));
 
 function secaoLuz(app) {
   const secao = el('section', { class: 'card' });
@@ -131,7 +139,8 @@ function secaoBackup(app) {
     const r = juntar(app.estado, lido.estado);
     const deFora = lido.deFora ? ` ${lido.deFora} lote(s) com defeito no arquivo ficaram de fora.` : '';
     const resumo = `${r.novos} lote(s) novo(s), ${r.iguais} já estavam no celular.${deFora}`;
-    const concluir = (marcadas) => {
+    const concluir = async (marcadas) => {
+      await trazerFotos(lido.fotos, r.ids).catch(() => {});
       // Junta de novo na hora de gravar, sobre o que estiver guardado.
       app.alterar((e) => { const j = juntar(e, lido.estado); return resolverConflitos(j.estado, j.conflitos, marcadas); });
       app.avisar('Backup juntado.');
@@ -156,7 +165,7 @@ function secaoBackup(app) {
 
   return el('section', { class: 'card' },
     el('h2', {}, 'Cópia de segurança'),
-    el('p', { class: 'dica', style: 'margin:0 0 12px' }, 'Os dados ficam neste celular. Mande uma cópia para o Drive de vez em quando: vão os lotes, os silos, o painel e as notas. Salve sempre na mesma pasta do Drive: "Porteira backup". Trazer uma cópia junta com o que já está aqui, sem apagar.'),
+    el('p', { class: 'dica', style: 'margin:0 0 12px' }, 'Os dados ficam neste celular. Mande uma cópia para o Drive de vez em quando: vão os lotes com a foto do acerto, os silos, as abas do painel (celular e computador), as notas, as tarefas e as compras. Salve sempre na mesma pasta do Drive: "Porteira backup". Trazer uma cópia junta com o que já está aqui, sem apagar.'),
     el('button', { type: 'button', class: 'primario largo', onclick: () => mandarCopia(app) }, 'Mandar cópia pro Drive'),
     el('div', { class: 'botoes', style: 'margin-top:10px' },
       el('button', { type: 'button', onclick: () => salvarArquivo(app) }, 'Salvar no celular'),

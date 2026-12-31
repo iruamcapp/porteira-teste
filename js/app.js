@@ -85,9 +85,10 @@ const app = {
   irPara(aba, opcoes) {
     const antes = lugarNaTela;
     abaAtual = aba;
-    const naBarra = DENTRO_DE_MAIS.includes(aba) ? 'mais' : aba;
+    // No celular acende "Mais"; no computador essas telas têm botão próprio (e "Mais" não aparece).
+    const naBarra = DENTRO_DE_MAIS.includes(aba) ? ['mais', aba] : [aba];
     document.querySelectorAll('.abas button').forEach((b) => {
-      if (b.dataset.aba === naBarra) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+      if (naBarra.includes(b.dataset.aba)) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     });
     desenhar(opcoes);
     const noPainel = (l) => l === 'painel:grade' || l === 'painel:editar';
@@ -163,7 +164,7 @@ window.addEventListener('storage', (e) => {
   if (e.key !== CHAVE) return;
   reler();
   // Não redesenha um formulário no meio da digitação.
-  if (['painel:grade', 'lotes:lista', 'lotes:and-lote', 'silos:lista', 'estatisticas'].includes(lugarAtual())) desenhar();
+  if (['painel:grade', 'lotes:lista', 'lotes:and-lote', 'lotes:and-iep', 'lotes:resumo', 'silos:lista', 'estatisticas'].includes(lugarAtual())) desenhar();
 });
 
 document.querySelectorAll('.abas button').forEach((botao) => {
@@ -171,15 +172,21 @@ document.querySelectorAll('.abas button').forEach((botao) => {
     const { aba } = botao.dataset;
     // Tocar em Lotes mostra a lista, sem largar um formulário ou uma importação no meio.
     const soLista = aba === 'lotes' && !['formulario', 'importacao'].includes(abaLotes.subtela());
-    app.irPara(aba, soLista ? { tela: null } : undefined);
+    app.irPara(aba, soLista ? { tela: null } : aba === 'silos' ? { tela: 'lista' } : undefined);
   });
+});
+
+let esperaLargura;
+window.addEventListener('resize', () => {
+  clearTimeout(esperaLargura);
+  esperaLargura = setTimeout(() => { if (abaAtual === 'painel') abaPainel.ajustarLargura(app); }, 150);
 });
 
 document.getElementById('teste').hidden = !TESTE;
 desenhar();
 // Voltando para o app (outro dia, outra hora), os dias e os níveis dos silos são recalculados.
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && ['painel:grade', 'lotes:lista', 'lotes:and-lote', 'silos:lista'].includes(lugarAtual())) { reler(); desenhar(); }
+  if (!document.hidden && ['painel:grade', 'lotes:lista', 'lotes:and-lote', 'lotes:and-iep', 'silos:lista'].includes(lugarAtual())) { reler(); desenhar(); }
 });
 // Se a página foi atualizada no meio de uma importação de acertos, volta para ela.
 restaurarImportacao(app).then((voltou) => { if (voltou) app.irPara('lotes'); });

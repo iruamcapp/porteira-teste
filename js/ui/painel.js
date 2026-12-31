@@ -25,6 +25,14 @@ let gesto = null; // arrastar ou redimensionar em curso
 let ignorarToque = 0; // depois de um arrasto, o "clique" que sobra não conta
 let grade = null; // elemento da grade na tela
 
+// Computador: 8 colunas (12 na tela bem larga), com arranjo separado do celular.
+const PC = '(orientation: landscape) and (min-width: 1000px) and (min-height: 500px)';
+const LARGO = '(min-width: 1700px)';
+const cabe = (q) => Boolean(window.matchMedia?.(q).matches);
+const colunasDaTela = () => (!cabe(PC) ? P.COLUNAS : cabe(LARGO) ? 12 : 8);
+let larguraDesenhada = 0;
+let C = P.COLUNAS; // colunas do desenho atual
+
 const vibrar = (ms) => { if (navigator.userActivation?.hasBeenActive ?? true) navigator.vibrate?.(ms); };
 const reduz = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
@@ -50,17 +58,19 @@ export function desenhar(container, app) {
   }
   const painel = P.painelDe(app.estado);
   aba = Math.min(aba, painel.abas.length - 1);
-  const { quadros } = painel.abas[aba];
+  C = colunasDaTela();
+  const quadros = P.quadrosDe(painel.abas[aba], C);
   if (!quadros.some((q) => q.id === sel)) sel = null;
   const editando = tela === 'editar';
   const antes = medir();
   const d = juntarDados(app.estado);
 
   grade = el('div', { class: `q-grade${editando ? ' editar' : ''}` });
-  const medida = el('div', { class: 'painel-largura' });
+  const medida = el('div', { class: `painel-largura${C > P.COLUNAS ? ' pc' : ''}`, style: `--colunas:${C}` });
   container.replaceChildren(medida); // largura de verdade, antes de montar os quadros
-  const larg = (medida.clientWidth - 3 * VAO) / P.COLUNAS;
+  const larg = (medida.clientWidth - (C - 1) * VAO) / C;
 
+  larguraDesenhada = medida.clientWidth;
   const nos = quadros.map((q) => montarQuadro(q, d, app, larg, editando));
   grade.append(...(editando ? casinhas(P.linhasDe(quadros) + 2, app) : []), ...nos);
   medida.replaceChildren(...[
@@ -85,6 +95,13 @@ export function desenhar(container, app) {
   }
 }
 
+/** A janela mudou de tamanho (ou o celular virou): os quadros são desenhados para a largura nova. */
+export function ajustarLargura(app) {
+  const caixa = document.querySelector('.painel-largura');
+  if (gesto || tela === 'catalogo' || !caixa || document.activeElement?.id === 'q-nome-aba') return;
+  if (Math.abs(caixa.clientWidth - larguraDesenhada) > 1 || C !== colunasDaTela()) redesenhar(app);
+}
+
 /** Refaz só esta tela, guardando a rolagem. */
 function redesenhar(app) {
   const y = window.scrollY;
@@ -102,7 +119,7 @@ function mudar(app, fn, volta = true) {
   if (volta) desfazer = [...desfazer.slice(-29), { painel: antes, aba }];
   app.alterar((e) => ({ ...e, painel: depois }), false);
 }
-const mudarAba = (app, fn, volta) => mudar(app, (p) => P.mudarQuadros(p, aba, fn), volta);
+const mudarAba = (app, fn, volta) => mudar(app, (p) => P.mudarQuadros(p, aba, fn, C), volta);
 
 // ---------- Partes da tela ----------
 const SEMANA = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
@@ -165,11 +182,11 @@ function barraDeBaixo(painel, app) {
     return caixa(el('p', {}, `Arrumar a aba "${painel.abas[aba].nome}" como:`),
       el('div', { class: 'fila-2' }, Object.entries(P.ARRANJOS).map(([k, a]) => el('button', {
         type: 'button',
-        onclick: () => { mudarAba(app, () => P.quadrosDoArranjo(k)); folha = false; redesenhar(app); window.scrollTo(0, 0); app.avisar(`Aba arrumada: ${a.nome}. Dá para desfazer.`); },
+        onclick: () => { mudarAba(app, () => (C > P.COLUNAS ? P.arrumarLado(P.quadrosDoArranjo(k), C) : P.quadrosDoArranjo(k))); folha = false; redesenhar(app); window.scrollTo(0, 0); app.avisar(`Aba arrumada: ${a.nome}. Dá para desfazer.`); },
       }, a.nome, el('small', {}, a.texto)))),
       el('div', { class: 'fila-2' }, botaoDesfazer(), el('button', { type: 'button', onclick: () => { folha = false; redesenhar(app); } }, 'Fechar')));
   }
-  const q = painel.abas[aba].quadros.find((x) => x.id === sel);
+  const q = P.quadrosDe(painel.abas[aba], C).find((x) => x.id === sel);
   if (!q) {
     return caixa(el('p', {}, 'Toque num quadro para mexer. Segure e arraste para mudar de lugar.'),
       el('div', { class: 'fila-2' }, botaoDesfazer(),
@@ -180,10 +197,10 @@ function barraDeBaixo(painel, app) {
   }
   const tipo = P.TIPOS[q.k];
   const tamanho = (nome, foco, dw, dh) => {
-    const [novo] = P.mudarTamanho([q], q.id, dw, dh);
+    const [novo] = P.mudarTamanho([q], q.id, dw, dh, C);
     return el('button', {
       type: 'button', 'aria-label': nome, 'data-foco': foco, disabled: novo.w === q.w && novo.h === q.h,
-      onclick: () => { mudarAba(app, (l) => P.mudarTamanho(l, q.id, dw, dh)); redesenhar(app); },
+      onclick: () => { mudarAba(app, (l) => P.mudarTamanho(l, q.id, dw, dh, C)); redesenhar(app); },
     }, dw + dh > 0 ? '+' : '−');
   };
   return caixa(el('p', {}, `${tipo.nome}, ${q.w} x ${q.h}`),
@@ -205,11 +222,11 @@ const lugar = (no, q) => { no.style.gridArea = `${q.y + 1} / ${q.x + 1} / span $
 
 /** Casinhas vazias da grade. Com um quadro escolhido, tocar numa delas leva o quadro para lá. */
 function casinhas(n, app) {
-  return Array.from({ length: n * P.COLUNAS }, (_, i) => {
-    const x = i % P.COLUNAS, y = Math.floor(i / P.COLUNAS);
+  return Array.from({ length: n * C }, (_, i) => {
+    const x = i % C, y = Math.floor(i / C);
     const c = el('div', { class: 'casinha', onclick: () => {
       if (!sel || Date.now() < ignorarToque) return;
-      mudarAba(app, (l) => P.mover(l, sel, x, y));
+      mudarAba(app, (l) => P.mover(l, sel, x, y, C));
       redesenhar(app);
     } });
     lugar(c, { x, y, w: 1, h: 1 });
@@ -237,7 +254,7 @@ function montarQuadro(q, d, app, larg, editando) {
       if (!editando || !passo) return;
       e.preventDefault();
       sel = q.id;
-      mudarAba(app, (l) => P.mover(l, q.id, q.x + passo[0], q.y + passo[1]));
+      mudarAba(app, (l) => P.mover(l, q.id, q.x + passo[0], q.y + passo[1], C));
       redesenhar(app);
     },
   });
@@ -305,7 +322,7 @@ function ligarSegurar(app) {
 function ligarGestos(app, larg) {
   const g = grade;
   const passoX = larg + VAO;
-  const quadrosAgora = () => P.painelDe(app.estado).abas[aba].quadros;
+  const quadrosAgora = () => P.quadrosDe(P.painelDe(app.estado).abas[aba], C);
 
   g.addEventListener('pointerdown', (ev) => {
     if (gesto || ev.button) return;
@@ -348,9 +365,9 @@ function ligarGestos(app, larg) {
     let novo;
     if (modo) {
       const dx = Math.round((gesto.x - gesto.x0) / passoX), dy = Math.round((gesto.y - gesto.y0 + window.scrollY - gesto.rol0) / PASSO_Y);
-      novo = P.redimensionar(base, id, modo, dx, dy);
+      novo = P.redimensionar(base, id, modo, dx, dy, C);
     } else {
-      novo = P.mover(base, id, Math.round((gesto.x - gesto.dx - rg.left) / passoX), Math.round((gesto.y - gesto.dy - rg.top) / PASSO_Y));
+      novo = P.mover(base, id, Math.round((gesto.x - gesto.dx - rg.left) / passoX), Math.round((gesto.y - gesto.dy - rg.top) / PASSO_Y), C);
     }
     const agora = novo.find((x) => x.id === id), era = gesto.atual.find((x) => x.id === id);
     if (['x', 'y', 'w', 'h'].some((k) => agora[k] !== era[k])) {
@@ -379,8 +396,8 @@ function ligarGestos(app, larg) {
     lugar(alvo, q);
   }
   function completarCasinhas(quadros) {
-    const tem = g.querySelectorAll('.casinha').length / P.COLUNAS, quer = P.linhasDe(quadros) + 2;
-    if (quer > tem) g.prepend(...casinhas(quer, app).slice(tem * P.COLUNAS));
+    const tem = g.querySelectorAll('.casinha').length / C, quer = P.linhasDe(quadros) + 2;
+    if (quer > tem) g.prepend(...casinhas(quer, app).slice(tem * C));
   }
 
   function mexeu(ev) {
@@ -440,12 +457,12 @@ function fecharCatalogo(app) {
 
 function desenharCatalogo(container, app) {
   const painel = P.painelDe(app.estado);
-  const alvo = painel.abas[aba]?.quadros.find((q) => q.id === trocando) ?? null;
+  const alvo = P.quadrosDe(painel.abas[aba], C).find((q) => q.id === trocando) ?? null;
   const d = juntarDados(app.estado);
   const aberto = d.p.silos.aberto ?? 's1';
   const medida = el('div', { class: 'painel-largura' });
   container.replaceChildren(medida);
-  const larg = (medida.clientWidth - 3 * VAO) / P.COLUNAS;
+  const larg = Math.min(120, (medida.clientWidth - 3 * VAO) / P.COLUNAS);
 
   const cartao = ([k, t]) => {
     const cabe = !alvo || P.cabeNaTroca(alvo, k);

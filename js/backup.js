@@ -8,11 +8,15 @@ export { NOME_BACKUP } from './versao.js';
 
 const ERRO = 'Este arquivo não é um backup válido do app de IEP.';
 
-export function exportarBackup(estado) {
-  return JSON.stringify({ app: 'iep', versao: 2, exportadoEm: new Date().toISOString(), estado }, null, 2);
+/** `fotos`: { idDoLote: 'data:image/jpeg;base64,...' }, as folhas dos acertos (opcional). */
+export function exportarBackup(estado, fotos = {}) {
+  return JSON.stringify({ app: 'iep', versao: 2, exportadoEm: new Date().toISOString(), estado, ...(Object.keys(fotos).length && { fotos }) }, null, 2);
 }
 
-/** Devolve { estado, deFora }: lotes com defeito ficam de fora e são contados. */
+const FOTO = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+const fotosBoas = (f) => (f && typeof f === 'object' ? Object.fromEntries(Object.entries(f).filter(([, v]) => typeof v === 'string' && FOTO.test(v))) : {});
+
+/** Devolve { estado, deFora, fotos }: lotes com defeito ficam de fora e são contados. */
 export function lerBackup(texto) {
   let dados;
   try { dados = JSON.parse(texto); } catch { throw new Error(ERRO); }
@@ -20,9 +24,9 @@ export function lerBackup(texto) {
   const limpo = separarDefeituosos(dados.estado);
   if (ehEstadoValido(limpo)) {
     const { defeituosos = [], ...estado } = limpo;
-    return { estado, deFora: defeituosos.length };
+    return { estado, deFora: defeituosos.length, fotos: fotosBoas(dados.fotos) };
   }
-  if (ehEstadoV1Valido(dados.estado)) return { estado: migrarV1(dados.estado), deFora: 0 };
+  if (ehEstadoV1Valido(dados.estado)) return { estado: migrarV1(dados.estado), deFora: 0, fotos: {} };
   throw new Error(ERRO);
 }
 
@@ -45,11 +49,13 @@ export function juntar(atual, doArquivo) {
   }
   const lotes = [...atual.lotes];
   const conflitos = [];
+  const ids = {}; // lote do arquivo → lote daqui (para as fotos)
   let novos = 0, iguais = 0;
   for (const bruto of doArquivo.lotes) {
     const lote = { ...bruto, aviarioId: troca.get(bruto.aviarioId) ?? bruto.aviarioId };
     const meu = atual.lotes.find((l) => l.id === lote.id)
       ?? atual.lotes.find((l) => lote.numero != null && l.aviarioId === lote.aviarioId && l.numero === lote.numero);
+    ids[bruto.id] = meu?.id ?? lote.id;
     if (!meu) { lotes.push(lote); novos++; }
     else if (iguaisEntreSi(meu, lote)) iguais++;
     else conflitos.push({ meu, arquivo: { ...lote, id: meu.id } });
@@ -71,7 +77,7 @@ export function juntar(atual, doArquivo) {
     ...(doArquivo.painel && !atual.painel && { painel: doArquivo.painel }),
     ...(doArquivo.notas && { notas: juntarNotas(atual.notas, doArquivo.notas) }),
   };
-  return { estado: { ...atual, aviarios, lotes, naoExistem, aberto, ...ajustes, ...(maisNovo && { silos: doArquivo.silos }) }, conflitos, novos, iguais };
+  return { estado: { ...atual, aviarios, lotes, naoExistem, aberto, ...ajustes, ...(maisNovo && { silos: doArquivo.silos }) }, conflitos, novos, iguais, ids };
 }
 
 /**

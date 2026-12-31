@@ -1,6 +1,7 @@
 // Importação de acertos: escolher o aviário, ler os arquivos (no aparelho), conferir um por um e resumo.
 // O estado fica no módulo e também é guardado no aparelho (armazem.js) a cada passo: se a página for
 // atualizada ou o app fechar, a importação continua de onde parou ao abrir de novo.
+import { guardarFoto } from '../fotos.js';
 import { el, confirmar } from './comum.js';
 import { desenharFormulario } from './formulario-lote.js';
 import { lerAcerto, conferirAcerto, juntarLeituras } from '../acerto.js';
@@ -205,7 +206,7 @@ function desenharConferencia(container) {
   desenharFormulario(container, app, {
     rascunho: item.rascunho,
     aoMudar: () => guardarImportacao(false), // guarda o que foi corrigido (sem pesar a cada tecla)
-    aoTerminar: () => { item.situacao = 'salvo'; proximo(); },
+    aoTerminar: (id) => { if (id && item.imagem) guardarFoto(id, item.imagem); item.situacao = 'salvo'; proximo(); },
     importacao: {
       titulo: `Acerto ${posicao} de ${lidos.length}`,
       nomeArquivo: item.nome,

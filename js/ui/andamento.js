@@ -1,9 +1,10 @@
 // Lote em andamento, dentro da aba Lotes: cartão, página do lote, iniciar, mortalidade, peso e finalizar.
+import { ranking, resumo } from '../estatisticas.js';
 import { el, campo, confirmar, dataBR, formatarEnquantoDigita } from './comum.js';
 import * as A from '../andamento.js';
 import * as R from '../racao.js';
 import { pesoIdeal, FONTES } from '../tabelas.js';
-import { lerValor, diasEntre } from '../lancamento.js';
+import { lerValor, diasEntre, indicadores } from '../lancamento.js';
 import { formatar, mascaraPeso } from '../numeros.js';
 import { previsao, contexto, linhaPrevisao, toneladas } from './silos.js';
 import { hojeISO } from './hoje.js';
@@ -73,6 +74,7 @@ export function desenharAndamento(container, app, { importar, lancar }) {
   if (tela === 'peso') return desenharPeso(container, app, topo);
   if (tela === 'finalizar') return desenharFinalizar(container, app, topo, { importar, lancar });
   if (tela === 'luz') return desenharLuz(container, app, topo);
+  if (tela === 'iep') return desenharIep(container, app, topo, sairDaPagina);
   if (tela === 'carregar') return desenharCarregar(container, app, topo);
   return desenharLote(container, app, topo, sairDaPagina);
 }
@@ -131,6 +133,43 @@ function desenharLote(container, app, topo, sair) {
       el('button', { type: 'button', class: 'largo separado', onclick: ir(app, 'iniciar') }, 'Corrigir dados do lote'),
       el('button', { type: 'button', class: 'largo finalizar', onclick: ir(app, 'finalizar') }, 'Finalizar lote'),
     ].filter(Boolean));
+}
+
+/** Tela do quadro "IEP e conversão": o número de agora, de onde ele sai e como está contra os lotes fechados. */
+function desenharIep(container, app, topo, sair) {
+  const { aberto, lotes } = app.estado;
+  const s = A.situacaoAberto(aberto, hojeISO());
+  const p = previsao(app.estado);
+  const est = A.estimativas(aberto, hojeISO(), R.todosLidos(p.silos) ? p.totalKg : null);
+  const medias = resumo(lotes);
+  const melhor = ranking(lotes, 'iep')[0];
+  const vale = (n, casas) => (n == null ? '—' : formatar(n, casas));
+  const linhas = (lista) => el('dl', { class: 'dados' }, lista.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]));
+  const melhorCa = melhor ? indicadores(melhor) : null;
+  container.replaceChildren(...[topo('IEP e conversão', sair),
+    est.motivo
+      ? el('section', { class: 'card' }, el('p', {}, el('strong', {}, `${est.motivo}.`)),
+        s.dia < 21 ? el('p', { class: 'dica' }, `Hoje é o dia ${s.dia}. Antes da terceira semana a conta erra demais.`)
+          : el('div', { class: 'botoes' }, el('button', { type: 'button', class: 'primario', onclick: ir(app, 'peso') }, 'Lançar peso'), el('button', { type: 'button', class: 'primario', onclick: () => app.irPara('silos', { tela: 'ler' }) }, 'Ler silos')))
+      : el('div', { class: 'grandes dois' },
+        el('div', {}, el('strong', {}, formatar(est.iep, 0)), el('span', {}, 'IEP estimado')),
+        el('div', {}, el('strong', {}, formatar(est.ca, 2)), el('span', {}, 'conversão estimada'))),
+    est.motivo ? null : el('section', { class: 'card' }, el('h2', {}, 'De onde sai a conta'), linhas([
+      ['Ração consumida', `${formatar(est.consumo, 0)} kg`],
+      ['Aves vivas', formatar(s.vivas, 0)],
+      ['Peso de hoje, calculado', kgPeso(est.pesoHoje)],
+      ['A partir da pesagem de', `${est.semana} dias`],
+      ['Viabilidade', `${formatar(100 - s.pct, 1)} %`],
+      ['Idade', `${s.idade} dias`],
+    ]), est.semSobra ? el('p', { class: 'pendente' }, 'A sobra de ração de quando alojou não foi informada: se tinha, a conversão está parecendo melhor do que é.') : null,
+    el('p', { class: 'dica' }, 'É só estimativa. O número oficial é o do acerto da Aurora.')),
+    lotes.length ? el('section', { class: 'card' }, el('h2', {}, 'Contra os lotes fechados'),
+      el('div', { class: 'tabela-iep' }, ...['', 'IEP', 'Conversão'].map((t) => el('b', {}, t)),
+        ...[['Agora, estimado', vale(est.iep, 0), vale(est.ca, 2)], ['Sua média', vale(medias.iepMedio, 0), vale(medias.caMedia, 2)],
+          melhor && [`Melhor, lote ${melhor.numero ?? '?'}`, vale(melhorCa.iep, 0), vale(melhorCa.ca, 2)]].filter(Boolean).flat().map((t) => el('span', {}, t))),
+      el('p', { class: 'dica' }, 'O IEP da média e do melhor é o da Aurora.')) : null,
+    el('button', { type: 'button', class: 'largo', onclick: ir(app, 'lote') }, 'Abrir o lote atual'),
+  ].filter(Boolean));
 }
 
 function desenharFinalizar(container, app, topo, { importar, lancar }) {

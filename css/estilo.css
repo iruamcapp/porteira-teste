@@ -449,15 +449,13 @@ legend { font-weight: 600; font-size: .92rem; }
 .total-silos span { display: block; font-weight: 700; font-size: 1.1rem; }
 .acoes-silo { margin-bottom: 16px; }
 .acoes-silo button { min-height: 52px; }
-.silo { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 14px; align-items: center; }
+.silo { display: grid; grid-template-columns: 92px minmax(0, 1fr) auto; gap: 14px; align-items: center; width: 100%; text-align: left; font-weight: 400; }
 .silo.aberto { border: 2px solid var(--accent); }
 .silo-mini { justify-self: center; }
 .silo-mini svg { display: block; height: 190px; width: auto; }
-.silo h2 { margin-bottom: 2px; }
 .silo .toneladas { font-size: 1.7rem; font-weight: 800; line-height: 1.2; margin: 0; font-variant-numeric: tabular-nums; }
 .silo .toneladas small { font-size: .85rem; font-weight: 400; color: var(--muted); }
-.silo select { margin: 8px 0; }
-.marca-aberto { margin: 0; font-weight: 700; color: var(--accent); }
+.marca-aberto { display: block; margin: 0; font-weight: 700; color: var(--accent); }
 .seca { display: flex; align-items: center; justify-content: space-between; gap: 10px; border: 1px solid var(--line); border-left: 4px solid var(--accent); background: var(--card); border-radius: 10px; padding: 10px 12px; margin: 0 0 12px; }
 .seca p { margin: 0; }
 .seca p span { display: block; color: var(--muted); font-size: .8rem; }
@@ -527,7 +525,7 @@ main:has(> .painel-largura) { padding: 12px 10px calc(var(--abas-altura) + 28px 
 .q-abas button { flex: none; min-height: 44px; padding: 0 15px; border-radius: 999px; font-size: .88rem; font-weight: 700; color: var(--muted); }
 .q-abas button[aria-pressed="true"] { background: var(--text); color: var(--bg); border-color: var(--text); }
 .q-abas .nova { border-style: dashed; border-color: var(--muted); }
-.q-grade { display: grid; position: relative; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 84px; gap: 8px; }
+.q-grade { display: grid; position: relative; grid-template-columns: repeat(var(--colunas, 4), minmax(0, 1fr)); grid-auto-rows: 84px; gap: 8px; }
 .centro { text-align: center; margin-top: 16px; }
 
 .quadro { position: relative; min-width: 0; border-radius: 18px; background: var(--card); color: var(--text); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; line-height: 1.3; }
@@ -674,3 +672,109 @@ main:has(> .painel-largura) { padding: 12px 10px calc(var(--abas-altura) + 28px 
   .q-ferramentas { left: auto; top: 0; width: 36vw; align-content: center; border-top: 0; border-left: 1px solid var(--line); }
   body.editando main { padding-bottom: 24px; }
 }
+
+/* ---------- Telas dos silos (Etapa 2) ---------- */
+.silo .info > span { display: block; }
+.silo .info .dica { margin: 2px 0 0; }
+.silo .toneladas { font-size: 1.5rem; }
+.silo .seta { color: var(--accent); font-size: 1.6rem; line-height: 1; }
+.silo .nome-silo { display: flex !important; align-items: center; gap: 8px; font-size: 1.1rem; overflow-wrap: anywhere; }
+.cracha { display: inline-grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--text); color: var(--bg); font-style: normal; font-weight: 800; font-size: .85rem; }
+.um-silo .total-silos { text-align: center; }
+.um-silo .total-silos small { display: block; color: var(--muted); font-size: .9rem; }
+.um-silo .largo { margin-top: 10px; }
+.nivel-antes { stroke: var(--text); stroke-width: 2; stroke-dasharray: 5 5; }
+.segmentos.quatro { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.segmentos.quatro button, .segmentos.tres button { padding: 6px 4px; overflow-wrap: anywhere; line-height: 1.2; }
+.opcao.chave { align-items: center; margin: 0; }
+.opcao.chave .dica { margin: 0; }
+.palco-parado .silo-mini svg { display: block; height: min(48vh, 360px); width: auto; margin: 0 auto; }
+.relogio-silo { display: flex; justify-content: center; gap: 10px; margin: 10px 0 0; font-variant-numeric: tabular-nums; }
+.relogio-silo span { color: var(--muted); min-width: 7.5em; }
+.rotulo { display: block; margin: 0 0 4px; font-weight: 600; font-size: .92rem; }
+.cabeca-silo { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.cabeca-silo h2 { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.silo-lado { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 14px; align-items: center; }
+.silo-lado .silo-mini svg { height: 170px; }
+.silo-lado + .dica { margin: 12px 0 14px; }
+.silo-lado .segmentos { margin: 0; }
+.passos-aneis { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; text-align: center; }
+.passos-aneis output { font-size: 1.3rem; font-weight: 800; min-width: 1.4em; }
+.passos-aneis button { font-size: 1.25rem; padding: 0; }
+button:disabled { opacity: .45; cursor: default; }
+.aviso-caixa { margin: 0 0 14px; padding: 10px 12px; border-radius: 10px; background: var(--aviso-fundo); color: var(--aviso); font-weight: 600; font-size: .92rem; }
+.resultado-leitura small { display: block; font-size: .85rem; font-weight: 500; color: var(--muted); }
+.resultado-leitura:empty { display: none; }
+.densidade { border-top: 1px solid var(--line); }
+.densidade summary { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 56px; cursor: pointer; }
+.densidade summary small { display: block; color: var(--muted); font-size: .85rem; }
+.densidade > :last-child:not(summary) { margin-bottom: 14px; }
+
+/* ---------- Notas ---------- */
+.conta { color: var(--muted); font-variant-numeric: tabular-nums; }
+.tarefas .tarefa { padding: 8px 0; min-height: 60px; }
+.tarefas .tarefa > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.tarefas small { display: block; color: var(--muted); font-size: .86rem; }
+.tarefas small.atrasada { color: var(--aviso); font-weight: 700; }
+.tarefas .apagar { padding: 6px 8px; font-weight: 500; color: var(--muted); border-color: transparent; background: transparent; }
+.situacao { flex: none; width: 86px; padding: 4px; font-size: .84rem; border-radius: 999px; }
+.situacao.pend { border: 2px solid var(--muted); }
+.situacao.feita { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+.situacao.nao { background: var(--aviso-fundo); color: var(--aviso); border-color: var(--aviso); }
+.tarefas .tarefa.feita > div span, .tarefas .tarefa.nao .o-que { color: var(--muted); }
+.tarefas .tarefa.feita .situacao { text-decoration: none; }
+.item-qtd { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 10px; }
+
+/* ---------- Resumo do lote e IEP ---------- */
+.abrir-resumo { margin-bottom: 14px; }
+.sub-topo { margin: -10px 0 14px; }
+.destaque-lote { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.destaque-lote span, .destaque-lote small { display: block; color: var(--muted); font-size: .86rem; }
+.destaque-lote strong { display: block; font-size: clamp(1.4rem, 7vw, 2rem); line-height: 1.2; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.folha { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 14px; align-items: start; }
+.folha .largo + .largo { margin-top: 8px; }
+.mini-folha { padding: 0; border-radius: 10px; overflow: hidden; height: 150px; background: #fff; }
+.mini-folha img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.contra-media, .tabela-iep { display: grid; grid-template-columns: minmax(0, 1.3fr) auto auto auto; gap: 10px 12px; align-items: baseline; font-variant-numeric: tabular-nums; font-size: .95rem; }
+.contra-media > :not(:nth-child(4n+1)), .tabela-iep > :not(:nth-child(3n+1)) { text-align: right; }
+.contra-media .media { color: var(--muted); }
+.contra-media .lado { font-weight: 700; font-size: .85rem; white-space: nowrap; }
+.tabela-iep { grid-template-columns: minmax(0, 1fr) auto auto; }
+.grandes.dois { grid-template-columns: 1fr 1fr; }
+.tela-cheia { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: #111; }
+.tela-cheia[open] { display: grid; grid-template-rows: minmax(0, 1fr) auto; }
+.tela-cheia::backdrop { background: #111; }
+.tela-cheia .rolar { overflow: auto; display: grid; }
+.tela-cheia img { display: block; max-width: 100%; max-height: 100%; margin: auto; cursor: zoom-in; }
+.tela-cheia .rolar { grid-template-rows: minmax(0, 1fr); }
+.tela-cheia.perto .rolar { display: block; }
+.tela-cheia.perto img { max-width: none; max-height: none; width: max(220vw, 1100px); cursor: zoom-out; }
+.tela-cheia > button { margin: 10px 16px calc(10px + env(safe-area-inset-bottom)); }
+
+/* ---------- Computador ---------- */
+.so-pc { display: none !important; }
+@media (orientation: landscape) and (min-width: 1000px) and (min-height: 500px) {
+  :root { --trilho: 200px; }
+  .so-pc { display: flex !important; }
+  .abas { padding: 14px 10px; gap: 4px; grid-auto-rows: auto; }
+  .abas button { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 12px; height: 46px; padding: 0 14px; border-radius: 12px; font-size: .95rem; }
+  .abas button[aria-current="page"]:not(.mais) { background: var(--casinha); }
+  .abas button[data-aba="mais"] { display: none; }
+  .abas button.mais { order: -1; justify-content: center; background: var(--accent); color: var(--accent-text); margin-bottom: 10px; }
+  .abas button.mais span { width: auto; height: auto; margin: 0; background: none; box-shadow: none; font-size: 24px; }
+  .marca-app { order: -2; align-items: center; gap: 10px; margin: 0 0 14px; padding: 0 8px; font-weight: 800; font-size: 1.15rem; }
+  main { max-width: 760px; }
+  /* Gráficos, formulário com o acerto do lado e Ajustes aproveitam a largura. */
+  main:has(> .painel), main:has(.colunas), main:has(.graficos) { max-width: 1320px; }
+  main:has(> .painel-largura.pc) { max-width: none; padding: 20px 28px 32px; }
+  .painel-largura.pc { max-width: 1760px; }
+  .lotes, .lista-silos { grid-template-columns: minmax(0, 1fr); }
+  #volta { display: none; }
+  .q-topo { grid-template-columns: repeat(3, 160px); }
+  .q-ferramentas { left: var(--trilho); }
+  .q-ferramentas > * { max-width: 640px; }
+  body.editando { padding-left: var(--trilho); }
+  body.editando .abas { display: grid; }
+}
+.lados p b { display: block; color: var(--text); }
+.contra-media + .dica, .tabela-iep + .dica { margin-top: 10px; }

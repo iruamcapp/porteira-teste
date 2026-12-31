@@ -1,19 +1,22 @@
 // Desenho do silo (SVG). Parado, mostra o nível; para leitura, arrasta-se uma marca em cada parede.
 import { el } from './comum.js';
-import { MODELOS, raioEm, alturaMaxima, descreverAltura } from '../silo.js';
+import { MODELOS, medidas, raioEm, alturaMaxima, descreverAltura } from '../silo.js';
 
 const K = 44; // pontos por metro: os três silos na mesma escala
-const ALTO = alturaMaxima(MODELOS[6]);
+const PADRAO = alturaMaxima(MODELOS[6]);
 const PERNA = 44, TOPO = 24, LADO = 34;
 const PASSO = 0.05;
-const CHAO = TOPO + ALTO * K + PERNA;
 let contador = 0;
 
-/** Largura dividida pela altura do desenho parado, por modelo. */
-export const PROPORCAO = Object.fromEntries(Object.entries(MODELOS).map(([k, m]) => [k, (2 * m.raio * K + 8) / (ALTO * K + PERNA + TOPO)]));
+/** Altura (m) do desenho para mostrar estes silos lado a lado na mesma escala. */
+export const escalaDe = (lista) => Math.max(PADRAO, ...lista.map((x) => alturaMaxima(medidas(x))));
+/** Largura dividida pela altura do desenho parado. */
+export const proporcao = (x, alto) => (2 * medidas(x).raio * K + 8) / (alto * K + PERNA + TOPO);
 
-function svg(modelo, h1, h2, { estimado, editavel }) {
-  const m = MODELOS[modelo];
+/** `silo`: { modelo, aneis }. `alto`: escala em metros. `antes` { h1, h2 }: linha tracejada do nível de antes. */
+function svg(silo, h1, h2, { estimado, editavel, alto: ALTO, antes }) {
+  const CHAO = TOPO + ALTO * K + PERNA;
+  const m = medidas(silo);
   const R = m.raio * K;
   const lado = editavel ? LADO : 4;
   const largura = 2 * R + 2 * lado;
@@ -35,6 +38,7 @@ function svg(modelo, h1, h2, { estimado, editavel }) {
   for (let k = 0; k <= m.aneis; k++) o += `<line x1="${cx - R}" y1="${Y(m.funil + k * m.anel)}" x2="${cx + R}" y2="${Y(m.funil + k * m.anel)}" class="anel"/>`;
   o += `<polygon points="${contorno}" class="contorno"/><rect x="${cx - m.boca * K - 2}" y="${boca}" width="${2 * m.boca * K + 4}" height="9" class="boca"/>`;
   if (cheio) o += `<line x1="${X(h1, -1)}" y1="${Y(h1)}" x2="${X(h2, 1)}" y2="${Y(h2)}" class="superficie${estimado ? ' estimada' : ''}"/>`;
+  if (antes) o += `<line x1="${X(antes.h1, -1)}" y1="${Y(antes.h1)}" x2="${X(antes.h2, 1)}" y2="${Y(antes.h2)}" class="nivel-antes"/>`;
   if (editavel) {
     for (const [sinal, h, nome] of [[-1, h1, 'esquerda'], [1, h2, 'direita']]) {
       const x = cx + sinal * (R + 15);
@@ -47,27 +51,32 @@ function svg(modelo, h1, h2, { estimado, editavel }) {
 }
 
 /** Desenho parado, pequeno. */
-export function miniSilo(modelo, h1, h2, estimado) {
-  const caixa = el('div', { class: `silo-mini m${modelo}` });
-  caixa.innerHTML = svg(modelo, h1, h2, { estimado });
+export function miniSilo(silo, h1, h2, estimado, alto = escalaDe([silo])) {
+  const caixa = el('div', { class: `silo-mini m${silo.modelo}` });
+  caixa.innerHTML = svg(silo, h1, h2, { estimado, alto });
   return caixa;
 }
 
 /**
  * Editor do nível. `valor` é { h1, h2 } e é alterado no lugar; `aoMudar` é chamado a cada ajuste.
  */
-export function editorNivel(modelo, valor, aoMudar) {
-  const m = MODELOS[modelo];
+export function editorNivel(silo, valor, aoMudar, { antes = null, vazio = true, estimado = false } = {}) {
+  const m = medidas(silo);
   const max = alturaMaxima(m);
+  const CHAO = TOPO + max * K + PERNA;
+  let mexeu = false;
   const palco = el('div', { class: 'palco-silo' });
   const textos = [el('p', {}), el('p', {})];
   function desenhar() {
-    palco.innerHTML = svg(modelo, valor.h1, valor.h2, { editavel: true });
-    textos[0].textContent = descreverAltura(m, valor.h1);
-    textos[1].textContent = descreverAltura(m, valor.h2);
+    palco.innerHTML = svg(silo, valor.h1, valor.h2, { editavel: true, alto: max, antes, estimado: estimado && !mexeu });
+    [valor.h1, valor.h2].forEach((h, i) => {
+      const onde = h < m.funil ? 'no funil' : descreverAltura(m, h).replace(/^./, (c) => c.toLowerCase());
+      textos[i].replaceChildren(...(h <= 0.005 ? ['vazio'] : [el('b', {}, `${Math.round(h * 100)} cm do fundo`), ` ${onde}`]));
+    });
   }
   function mudar(sinal, h) {
     valor[sinal < 0 ? 'h1' : 'h2'] = Math.round(Math.min(max, Math.max(0, h)) * 100) / 100;
+    mexeu = true;
     desenhar();
     aoMudar();
   }
@@ -110,5 +119,5 @@ export function editorNivel(modelo, valor, aoMudar) {
   desenhar();
   return el('div', { class: 'editor-nivel' }, palco,
     el('div', { class: 'lados' }, lado(-1, 'Esquerda', textos[0]), lado(1, 'Direita', textos[1])),
-    el('button', { type: 'button', class: 'largo', onclick: () => { valor.h1 = 0; mudar(1, 0); } }, 'Silo vazio'));
+    vazio ? el('button', { type: 'button', class: 'largo', onclick: () => { valor.h1 = 0; mudar(1, 0); } }, 'Silo vazio') : null);
 }

@@ -10,6 +10,7 @@ import { contexto } from './silos.js';
 import { oferecerCopia } from './copia.js';
 import { salvarLote, acharDuplicado, excluirLote, novoId } from '../estado.js';
 import { formatar, mascaraPeso } from '../numeros.js';
+import { moverFoto } from '../fotos.js';
 
 const EXTRAS = [
   ['caAjustada', 'Conversão alim. ajustada', 'decimal'],
@@ -218,6 +219,7 @@ export function desenharFormulario(container, app, { rascunho: r, loteId, aoMuda
       if (defeituoso) s = { ...s, defeituosos: (s.defeituosos ?? []).filter((d) => JSON.stringify(d) !== JSON.stringify(defeituoso)) };
       return s;
     }, false);
+    if (repetido && loteId) moverFoto(loteId, id);
     app.avisar(`Lote ${numero} salvo.`);
     aoTerminar(id, proximo);
     // Na importação e no "salvar e lançar o próximo", a pergunta vem só no fim.

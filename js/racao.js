@@ -1,7 +1,7 @@
 // Ração nos silos (ficam fora do lote: a sobra passa de um lote para o outro).
 // Cada silo guarda um volume e a hora dele; o silo aberto desce pela conta de consumo desde essa hora.
 // Todas as funções devolvem um objeto novo, sem alterar o recebido.
-import { MODELOS, volume, capacidade } from './silo.js';
+import { MODELOS, medidas, volume, capacidade } from './silo.js';
 import { consumoDoDia, curva } from './tabelas.js';
 import { linhaDoDia, trechosDeLuz, emMinutos } from './luz.js';
 
@@ -41,6 +41,8 @@ export function ehSilosValido(s) {
 export const acharSilo = (s, id) => s.lista.find((x) => x.id === id);
 export const kgDo = (s, silo) => silo.m3 * s.densidade[silo.tipo];
 export const totalKg = (s) => s.lista.reduce((t, x) => t + kgDo(s, x), 0);
+/** Quanto cabe, em kg: o que o fabricante diz (se ele informou) ou a conta pelas medidas. */
+export const cabeKg = (s, x) => (x.fabT > 0 ? x.fabT * 1000 : capacidade(medidas(x)) * s.densidade[x.tipo]);
 export const todosLidos = (s) => s.lista.every((x) => x.quando);
 
 const trocar = (s, id, mudanca) => ({ ...s, lista: s.lista.map((x) => (x.id === id ? { ...x, ...mudanca } : x)) });
@@ -160,6 +162,26 @@ export function abrirSilo(s, id, ctx, agora) {
   return carimbar({ ...novo, aberto: id, desfazer: null }, agora);
 }
 
+/** Desmarca o silo de onde estão comendo (conta o consumo até agora e para). */
+export const largarSilo = (s, ctx, agora) => (s.aberto ? carimbar({ ...consolidar(s, ctx, agora), aberto: null, desfazer: null }, agora) : s);
+
+/**
+ * Como o silo aberto deve baixar nas próximas `horas`: [{ quando, m3, kg, parado }], um ponto a cada meia hora.
+ * `parado`: no escuro (ou seco) não baixa. Só para mostrar; não grava nada.
+ */
+export function descida(s, ctx, agora, horas = 48) {
+  if (!acharSilo(s, s.aberto)?.quando) return [];
+  let antes = null;
+  return Array.from({ length: horas * 2 + 1 }, (_, i) => {
+    const quando = new Date(agora.getTime() + i * 1800000);
+    const e = consolidar(s, ctx, quando);
+    const x = acharSilo(e, s.aberto);
+    const ponto = { quando, m3: x.m3, kg: kgDo(e, x), parado: antes != null && antes - x.m3 < 1e-9 };
+    antes = x.m3;
+    return ponto;
+  });
+}
+
 /**
  * O lote acabou em `ate` (carregamento; a hora marcada em "Aves carregadas" vale mais): conta o consumo até lá.
  * Depois disso os silos ficam parados. `soltar` tira a marca de "estão comendo", para a sobra esperar o próximo lote.
@@ -188,13 +210,49 @@ export function devolverDepoisDaCarga(s, ctx, carga, agora, marcaAntiga = null) 
   const kg = consumoEntre(ctx, de, ate) * s.ajuste;
   return carimbar({
     ...trocar(s, silo.id, {
-      m3: Math.min(capacidade(MODELOS[silo.modelo]), silo.m3 + kg / s.densidade[silo.tipo]),
+      m3: Math.min(capacidade(medidas(silo)), silo.m3 + kg / s.densidade[silo.tipo]),
       quando: de.toISOString(),
       ref: silo.ref ? { ...silo.ref, previsto: Math.max(0, silo.ref.previsto - kg / s.ajuste) } : null,
     }),
     desfazer: null,
   }, agora);
 }
+
+// ---------- Editar os silos ----------
+const NOME_PADRAO = /^Silo \d$/;
+export const NOME_SILO_MAX = 14;
+/** Quem não tem nome próprio é chamado pela posição: o de cima é o Silo 1. */
+const numerar = (lista) => lista.map((x, i) => (NOME_PADRAO.test(x.nome) ? { ...x, nome: `Silo ${i + 1}` } : x));
+export const nomeProprio = (x) => (NOME_PADRAO.test(x.nome) ? '' : x.nome);
+
+export function renomearSilo(s, id, nome, agora) {
+  const limpo = String(nome).trim().slice(0, NOME_SILO_MAX).trim() || 'Silo 0';
+  return carimbar({ ...s, lista: numerar(s.lista.map((x) => (x.id === id ? { ...x, nome: limpo } : x))), desfazer: null }, agora);
+}
+
+/** `passo` -1 sobe, 1 desce. */
+export function moverSilo(s, id, passo, agora) {
+  const i = s.lista.findIndex((x) => x.id === id), j = i + passo;
+  if (i < 0 || j < 0 || j >= s.lista.length) return s;
+  const lista = [...s.lista];
+  [lista[i], lista[j]] = [lista[j], lista[i]];
+  return carimbar({ ...s, lista: numerar(lista), desfazer: null }, agora);
+}
+
+/**
+ * `medida`: { modelo } ou { aneis }. Se o nível foi lido de verdade, vale a altura lida (o volume é refeito);
+ * se era estimado, a ração continua a mesma, até onde cabe.
+ */
+export function mudarMedidas(s, id, medida, ctx, agora) {
+  const base = consolidar(s, ctx, agora);
+  const x = { ...acharSilo(base, id), ...medida };
+  const m = medidas(x);
+  const m3 = x.real && x.h1 != null ? volume(m, x.h1, x.h2) : Math.min(x.m3, capacidade(m));
+  return carimbar({ ...trocar(base, id, { ...medida, m3, ref: null }), desfazer: null }, agora);
+}
+
+/** Toneladas que o fabricante diz que cabem; vazio ou zero volta para a conta do app. */
+export const mudarFabricante = (s, id, toneladas, agora) => carimbar({ ...trocar(s, id, { fabT: toneladas > 0 ? toneladas : null }), desfazer: null }, agora);
 
 export const mudarTipo = (s, id, tipo, agora) => carimbar({ ...trocar(s, id, { tipo }), desfazer: null }, agora);
 
@@ -203,7 +261,7 @@ export const mudarTipo = (s, id, tipo, agora) => carimbar({ ...trocar(s, id, { t
 export function registrarLeitura(s, id, h1, h2, ctx, agora) {
   let novo = consolidar(s, ctx, agora);
   const silo = acharSilo(novo, id);
-  const m3 = volume(MODELOS[silo.modelo], h1, h2);
+  const m3 = volume(medidas(silo), h1, h2);
   const { ref } = silo;
   if (ref && ref.previsto >= 400) {
     const razao = ((ref.m3 - m3) * novo.densidade[silo.tipo]) / ref.previsto;
@@ -215,6 +273,12 @@ export function registrarLeitura(s, id, h1, h2, ctx, agora) {
   return carimbar({ ...novo, desfazer: null }, agora);
 }
 
+/** O silo secou agora: vale como uma leitura em zero (ensina o ritmo) e ele deixa de ser o aberto. */
+export function secouSilo(s, id, ctx, agora) {
+  const novo = registrarLeitura(s, id, 0, 0, ctx, agora);
+  return novo.aberto === id ? { ...novo, aberto: null } : novo;
+}
+
 // ---------- Chegou ração ----------
 const MINIMO_M3 = 3; // carga menor que isso erra demais para ensinar a densidade
 
@@ -224,6 +288,7 @@ const MINIMO_M3 = 3; // carga menor que isso erra demais para ensinar a densidad
  */
 export function chegouRacao(s, { itens, niveis = {} }, ctx, agora) {
   const foto = { ...s, desfazer: null };
+  const quando = agora.toISOString();
   let novo = consolidar(s, ctx, agora);
   const excesso = [];
   for (const id of [...new Set(itens.map((i) => i.siloId))]) {
@@ -233,7 +298,7 @@ export function chegouRacao(s, { itens, niveis = {} }, ctx, agora) {
     const { antes, depois } = niveis[id] ?? {};
     if (antes) novo = registrarLeitura(novo, id, antes.h1, antes.h2, ctx, agora);
     const silo = acharSilo(novo, id);
-    const m = MODELOS[silo.modelo];
+    const m = medidas(silo);
     // A sobra muda de "tipo" junto com o silo, mantendo os kg estimados.
     const antesM3 = antes || silo.real ? silo.m3 : kgDo(novo, silo) / novo.densidade[tipo];
     const somado = antesM3 + kg / novo.densidade[tipo];
@@ -241,7 +306,10 @@ export function chegouRacao(s, { itens, niveis = {} }, ctx, agora) {
     if (depois) {
       depoisM3 = volume(m, depois.h1, depois.h2);
       const entrou = depoisM3 - antesM3;
-      if (entrou >= MINIMO_M3) novo = aprender(novo, tipo, kg / entrou, antes || antesM3 < 0.3 ? 1 : 0.34);
+      if (entrou >= MINIMO_M3) {
+        novo = aprender(novo, tipo, kg / entrou, antes || antesM3 < 0.3 ? 1 : 0.34);
+        novo = anotarMedicao(novo, { tipo, kg, siloId: id, densidade: kg / entrou, data: dataLocal(agora), quando });
+      }
     } else {
       depoisM3 = Math.min(somado, capacidade(m));
       if (somado > capacidade(m) * 1.02) excesso.push(silo.nome);
@@ -250,6 +318,8 @@ export function chegouRacao(s, { itens, niveis = {} }, ctx, agora) {
       tipo, m3: depoisM3, quando: agora.toISOString(), real: Boolean(depois),
       h1: depois?.h1 ?? null, h2: depois?.h2 ?? null, ref: depois ? { m3: depoisM3, previsto: 0 } : null,
       ...(depois && { lidoEm: agora.toISOString() }),
+      // Para o "calcular densidade pelo nível", feito depois: o que chegou e como o silo estava.
+      carga: { kg, tipo, quando, antes: antes ? { h1: antes.h1, h2: antes.h2 } : null, vazio: antesM3 < 0.05 },
     });
   }
   return { silos: carimbar({ ...novo, desfazer: foto }, agora), excesso };
@@ -279,6 +349,45 @@ export function aprender(s, tipo, valor, peso) {
   const observacoes = { ...s.observacoes, [tipo]: { lado: 0, peso: 0, soma: 0 } };
   if (para === atual) return { ...s, observacoes };
   return { ...s, observacoes, densidade: { ...s.densidade, [tipo]: para }, avisoDensidade: { tipo, de: atual, para } };
+}
+
+const SOLTA = [550, 850];
+function anotarMedicao(s, medicao) {
+  return medicao.densidade >= SOLTA[0] && medicao.densidade <= SOLTA[1] ? { ...s, medicoes: [...(s.medicoes ?? []), medicao] } : s;
+}
+export const medicoesDe = (s, tipo) => (s.medicoes ?? []).filter((m) => m.tipo === tipo);
+
+/** Conta do "pelo nível": { m3 (ração nova), densidade }. `antes` null = o silo estava vazio. */
+export function contaPeloNivel(silo, { kg, antes, depois }) {
+  const m = medidas(silo);
+  const m3 = Math.max(0, volume(m, depois.h1, depois.h2) - (antes ? volume(m, antes.h1, antes.h2) : 0));
+  const densidade = m3 > 0 && kg > 0 ? kg / m3 : NaN;
+  const problema = !(kg > 0) ? 'Digite os kg da nota.'
+    : m3 < MINIMO_M3 ? `A ração nova precisa ocupar pelo menos ${MINIMO_M3} m³ para a conta valer.`
+      : !(densidade >= SOLTA[0] && densidade <= SOLTA[1]) ? 'O resultado está fora do normal (550 a 850). Confira o nível de antes, o de depois e os kg.' : '';
+  return { m3, densidade, problema };
+}
+
+/** Guarda a medição pelo nível e ensina a densidade, com as mesmas travas de "Chegou ração". */
+export function medirPeloNivel(s, { siloId, tipo, kg, antes, depois }, agora) {
+  const { densidade, problema } = contaPeloNivel(acharSilo(s, siloId), { kg, antes, depois });
+  if (problema) return s;
+  const novo = aprender(s, tipo, densidade, 1);
+  return carimbar({ ...anotarMedicao(novo, { tipo, kg, siloId, densidade, data: dataLocal(agora), quando: agora.toISOString() }), desfazer: null }, agora);
+}
+export const apagarMedicao = (s, quando, agora) => carimbar({ ...s, medicoes: (s.medicoes ?? []).filter((m) => m.quando !== quando), desfazer: null }, agora);
+
+/** Esta carga já ensinou a densidade (nível marcado em "Chegou ração" ou medição guardada)? */
+export const cargaJaMedida = (s, siloId, kg, agora) => (s.medicoes ?? []).some((m) => m.siloId === siloId && Math.abs(m.kg - kg) < 1 && agora - new Date(m.quando) < 5 * 86400000);
+
+const mediaDe = (lista) => (lista.length ? lista.reduce((t, m) => t + m.densidade, 0) / lista.length : null);
+/** Média das medições: a do nível (ração de verdade no silo) vale mais que a do balde. */
+export const densidadeMedida = (s, tipo) => mediaDe(medicoesDe(s, tipo)) ?? mediaDe(s.balde.filter((b) => b.tipo === tipo));
+
+/** Quanto (em %) a medição foge do outro jeito de medir, ou do que o app usa. Acima de 10 % convém refazer. */
+export function foraDoEsperado(s, tipo, densidade, jeito) {
+  const outra = mediaDe(jeito === 'balde' ? medicoesDe(s, tipo) : s.balde.filter((b) => b.tipo === tipo)) ?? s.densidade[tipo];
+  return Math.abs(densidade / outra - 1) * 100;
 }
 
 export const usarDensidade = (s, tipo, para, agora) => (para === s.densidade[tipo] ? s : carimbar({

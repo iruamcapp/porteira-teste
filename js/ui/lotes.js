@@ -8,6 +8,8 @@ import {
 import { rascunhoVazio, loteParaRascunho, indicadores, rascunhoDeDefeituoso } from '../lancamento.js';
 import { cartaoAndamento, desenharAndamento, telaAndamento, fecharTelaAndamento, abrirTelaAndamento } from './andamento.js';
 import { mandarCopia } from './copia.js';
+import { desenharResumo } from './resumo-lote.js';
+import { apagarFoto } from '../fotos.js';
 import { diasDesde } from '../backup.js';
 import { listarLotes, excluirLote, marcarNaoExiste, proximoNumero } from '../estado.js';
 import { lotesFaltando } from '../estatisticas.js';
@@ -18,6 +20,8 @@ import { formatar } from '../numeros.js';
 import { hojeISO } from './hoje.js';
 
 let formulario = null; // { rascunho, loteId } enquanto o formulário está aberto
+let resumido = null; // id do lote no "Resumo completo"
+let ultimoResumido = null; // para o gesto de voltar cair no mesmo resumo
 let recemSalvo = null; // id do lote que acabou de ser salvo, para destacar na lista
 
 const reais = (n) => `R$ ${formatar(n, 2)}`;
@@ -27,6 +31,7 @@ const reaisCurto = (n) => `R$ ${formatar(n, 0)}`;
 export function subtela() {
   if (importacaoVisivel()) return 'importacao';
   if (formulario) return 'formulario';
+  if (resumido) return 'resumo';
   return telaAndamento() ? `and-${telaAndamento()}` : 'lista';
 }
 
@@ -40,6 +45,7 @@ export function irParaSubtela(destino) {
   if (destino === 'importacao') { continuarImportacao(); return true; }
   if (importacaoVisivel()) pausarImportacao(); // a importação fica guardada; um aviso na lista deixa continuar
   if (destino === 'formulario') return true;
+  if (destino === 'resumo') { if (ultimoResumido) resumido = ultimoResumido; destino = 'lista'; } else resumido = null;
   if (destino?.startsWith('and-')) { formulario = null; abrirTelaAndamento(destino.slice(4)); return true; }
   fecharTelaAndamento();
   if (formulario) {
@@ -56,9 +62,12 @@ export function desenhar(container, app, opcoes = {}) {
   const filtro = estado.aviarios.some((a) => a.id === estado.prefs.aviarioLotes) ? estado.prefs.aviarioLotes : 'todos';
   const nomeAviario = (id) => estado.aviarios.find((a) => a.id === id)?.nome ?? '—';
 
-  if (opcoes.tela !== undefined) { if (opcoes.tela) abrirTelaAndamento(opcoes.tela); else fecharTelaAndamento(); }
+  if (opcoes.tela !== undefined) {
+    resumido = null; if (opcoes.tela) abrirTelaAndamento(opcoes.tela); else fecharTelaAndamento(); }
   if (importacaoVisivel()) { desenharImportacao(container, app); return; }
+  if (opcoes.resumo) { fecharTelaAndamento(); resumido = opcoes.resumo; ultimoResumido = opcoes.resumo; }
   if (opcoes.lancar) {
+    resumido = null;
     const aviarioId = opcoes.aviarioId ?? (filtro !== 'todos' ? filtro : estado.aviarios[0].id);
     formulario = { rascunho: rascunhoVazio(aviarioId, opcoes.numero ?? proximoNumero(estado, aviarioId)), loteId: null };
   }
@@ -74,6 +83,7 @@ export function desenhar(container, app, opcoes = {}) {
         } else {
           formulario = null;
           recemSalvo = salvoId ?? null;
+          if (resumido) { if (salvoId) resumido = ultimoResumido = salvoId; app.voltar('lotes'); return; }
         }
         app.irPara('lotes');
       },
@@ -86,6 +96,18 @@ export function desenhar(container, app, opcoes = {}) {
     onchange: (e) => { if (e.target.files.length) { fecharTelaAndamento(); iniciarImportacao(e.target.files, app); } },
   });
   const abrirFormulario = (rascunho, loteId = null, extra = {}) => { formulario = { rascunho, loteId, ...extra }; app.irPara('lotes'); };
+  const loteResumido = resumido && estado.lotes.find((l) => l.id === resumido);
+  if (!loteResumido) resumido = null;
+  if (loteResumido) {
+    const { mortalidadeAjustada: _fora, ...outrosNumeros } = loteResumido.extras;
+    desenharResumo(container, app, loteResumido, {
+      voltar: () => app.voltar('lotes', { tela: null }),
+      editar: () => abrirFormulario(loteParaRascunho(loteResumido), loteResumido.id),
+      excluir: () => excluir(loteResumido, () => { resumido = null; app.voltar('lotes', { tela: null }); }),
+      extras: extrasPreenchidos(outrosNumeros),
+    });
+    return;
+  }
   if (telaAndamento()) {
     container.replaceChildren();
     desenharAndamento(container, app, {
@@ -197,6 +219,15 @@ export function desenhar(container, app, opcoes = {}) {
     return cartao;
   }
 
+  function excluir(l, depois) {
+    const nome = l.numero ? `o lote ${l.numero}` : 'este lote';
+    if (!confirmar(`Excluir ${nome} do ${nomeAviario(l.aviarioId)}, com a foto do acerto? Não dá para desfazer.`)) return;
+    app.alterar((e) => excluirLote(e, l.id), !depois);
+    apagarFoto(l.id);
+    app.avisar(`${nome[0].toUpperCase()}${nome.slice(1)} foi excluído.`);
+    depois?.();
+  }
+
   function item(l) {
     const i = indicadores(l);
     const c = !i.iepCalculado && comAurora.length >= 3 ? compararComMedia(i.iep, mediaAurora) : null;
@@ -231,15 +262,13 @@ export function desenhar(container, app, opcoes = {}) {
           i.iepCalculado ? el('span', { class: 'marca' }, 'IEP estimado') : c ? el('span', { class: `marca n-${c.nivel}` }, c.nome) : null)),
       el('div', { class: 'corpo' },
         antigo ? el('p', { class: 'dica' }, 'Este lote veio da calculadora antiga. Toque em Editar para completar com os dados do acerto.') : null,
+        el('button', { type: 'button', class: 'primario largo abrir-resumo', onclick: () => app.irPara('lotes', { resumo: l.id }) }, 'Resumo completo do lote'),
         el('dl', { class: 'dados' }, linhas.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)])),
         el('div', { class: 'botoes' },
           el('button', { type: 'button', onclick: () => abrirFormulario(loteParaRascunho(l), l.id) }, 'Editar'),
           el('button', {
             type: 'button', class: 'perigo',
-            onclick: () => {
-              const nome = l.numero ? `o lote ${l.numero}` : 'este lote';
-              if (confirmar(`Excluir ${nome} do ${nomeAviario(l.aviarioId)}? Não dá para desfazer.`)) { app.alterar((e) => excluirLote(e, l.id)); app.avisar(`${nome[0].toUpperCase()}${nome.slice(1)} foi excluído.`); }
-            },
+            onclick: () => excluir(l),
           }, 'Excluir'))));
   }
 }

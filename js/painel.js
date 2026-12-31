@@ -1,4 +1,4 @@
-// Painel de quadros: abas, tipos de quadro e a grade de 4 colunas. Só contas, sem tela.
+// Painel de quadros: abas, tipos de quadro e a grade (4 colunas no celular; 8 ou 12 no computador). Só contas, sem tela.
 // Um quadro é { id, k (tipo), x, y, w, h, silo? } em casinhas da grade. As funções devolvem uma lista nova.
 // Regra da grade: o quadro mexido fica onde a pessoa pôs; quem estiver no lugar desce; nada sobe sozinho.
 export const COLUNAS = 4;
@@ -58,15 +58,15 @@ const mexer = (quadros, id, fn) => {
   return assentar(quadros.map((x) => (x.id === id ? novo : x)), novo);
 };
 
-export const mover = (quadros, id, x, y) => mexer(quadros, id, (q) => ({ x: entre(x, 0, COLUNAS - q.w), y: Math.max(0, y) }));
+export const mover = (quadros, id, x, y, colunas = COLUNAS) => mexer(quadros, id, (q) => ({ x: entre(x, 0, colunas - q.w), y: Math.max(0, y) }));
 
 /** `modo`: lados c, b, e, d (cima, baixo, esquerda, direita) ou cantos ce, cd, be, bd. dx/dy em casinhas. */
-export function redimensionar(quadros, id, modo, dx, dy) {
+export function redimensionar(quadros, id, modo, dx, dy, colunas = COLUNAS) {
   return mexer(quadros, id, (q) => {
     const [minW, minH] = TIPOS[q.k].min;
     const fimX = q.x + q.w, fimY = q.y + q.h;
     const r = { x: q.x, y: q.y, w: q.w, h: q.h };
-    if (modo.includes('d')) r.w = entre(q.w + dx, minW, Math.min(MAIOR, COLUNAS - q.x));
+    if (modo.includes('d')) r.w = entre(q.w + dx, minW, Math.min(MAIOR, colunas - q.x));
     if (modo.includes('e')) { r.w = entre(q.w - dx, minW, Math.min(MAIOR, fimX)); r.x = fimX - r.w; }
     if (modo.includes('b')) r.h = entre(q.h + dy, minH, MAIOR);
     if (modo.includes('c')) { r.h = entre(q.h - dy, minH, Math.min(MAIOR, fimY)); r.y = fimY - r.h; }
@@ -75,10 +75,10 @@ export function redimensionar(quadros, id, modo, dx, dy) {
 }
 
 /** Botões de largura e altura. Sem espaço à direita, cresce para a esquerda. */
-export const mudarTamanho = (quadros, id, dw, dh) => mexer(quadros, id, (q) => {
+export const mudarTamanho = (quadros, id, dw, dh, colunas = COLUNAS) => mexer(quadros, id, (q) => {
   const [minW, minH] = TIPOS[q.k].min;
   const w = entre(q.w + dw, minW, MAIOR);
-  return { w, h: entre(q.h + dh, minH, MAIOR), x: Math.min(q.x, COLUNAS - w) };
+  return { w, h: entre(q.h + dh, minH, MAIOR), x: Math.min(q.x, colunas - w) };
 });
 
 export const tirar = (quadros, id) => quadros.filter((q) => q.id !== id);
@@ -106,8 +106,36 @@ export function por(quadros, tipo, novoId, silo = 's1') {
   return [...quadros, { id: novoId, k: tipo, x: 0, y: linhasDe(quadros), w, h, ...(tipo === 'silo' && { silo }) }];
 }
 
+// ---------- Celular e computador ----------
+export const COLUNAS_PC = [8, 12];
+
+/** Põe os quadros lado a lado, na ordem em que estavam, cada um no primeiro espaço livre. */
+export function arrumarLado(quadros, colunas) {
+  const postos = [];
+  for (const q of [...quadros].sort((a, b) => a.y - b.y || a.x - b.x)) {
+    const n = { ...q };
+    procurar: for (n.y = 0; ; n.y++) for (n.x = 0; n.x + n.w <= colunas; n.x++) if (!postos.some((p) => sobrepoe(p, n))) break procurar;
+    postos.push(n);
+  }
+  return postos;
+}
+
+/** Os quadros da aba nesta largura. O computador tem arranjo próprio (`pc`); até mexer nele, copia o do celular lado a lado. */
+export function quadrosDe(aba, colunas = COLUNAS) {
+  if (colunas === COLUNAS) return aba.quadros;
+  const outro = COLUNAS_PC.map((c) => aba.pc?.[c]).find(Boolean);
+  return aba.pc?.[colunas] ?? arrumarLado(outro ?? aba.quadros, colunas);
+}
+
 // ---------- Abas ----------
-export const mudarQuadros = (painel, i, fn) => ({ ...painel, abas: painel.abas.map((a, j) => (j === i ? { ...a, quadros: fn(a.quadros) } : a)) });
+export const mudarQuadros = (painel, i, fn, colunas = COLUNAS) => ({
+  ...painel,
+  abas: painel.abas.map((a, j) => {
+    if (j !== i) return a;
+    const novos = fn(quadrosDe(a, colunas));
+    return colunas === COLUNAS ? { ...a, quadros: novos } : { ...a, pc: { ...a.pc, [colunas]: novos } };
+  }),
+});
 export const criarAba = (painel) => ({ ...painel, abas: [...painel.abas, { nome: `Aba ${painel.abas.length + 1}`, quadros: [] }] });
 export function renomearAba(painel, i, nome) {
   const limpo = nome.trim().slice(0, NOME_ABA_MAX).trim();
@@ -119,21 +147,26 @@ export const apagarAba = (painel, i) => (painel.abas.length < 2 ? painel : { ...
 export function limparPainel(p) {
   if (!Array.isArray(p?.abas)) return null;
   const abas = p.abas.filter((a) => a && typeof a.nome === 'string' && Array.isArray(a.quadros)).map((a) => {
-    let bons = [];
-    const ids = new Set();
-    for (const q of a.quadros) {
-      if (!q || !Object.hasOwn(TIPOS, q.k) || !['x', 'y', 'w', 'h'].every((c) => Number.isInteger(q[c]))) continue;
-      const [minW, minH] = TIPOS[q.k].min;
-      const w = entre(q.w, minW, MAIOR), h = entre(q.h, minH, MAIOR);
-      let id = typeof q.id === 'string' && q.id ? q.id : 'q';
-      while (ids.has(id)) id += '+';
-      ids.add(id);
-      const bom = { id, k: q.k, x: entre(q.x, 0, COLUNAS - w), y: entre(q.y, 0, 500), w, h, ...(q.k === 'silo' && { silo: typeof q.silo === 'string' ? q.silo : 's1' }) };
-      bons = bons.some((x) => sobrepoe(x, bom)) ? assentar([...bons, bom], bons[0]) : [...bons, bom];
-    }
-    return { nome: a.nome.trim().slice(0, NOME_ABA_MAX) || 'Aba', quadros: bons };
+    const pc = Object.fromEntries(COLUNAS_PC.filter((c) => Array.isArray(a.pc?.[c])).map((c) => [c, limparQuadros(a.pc[c], c)]));
+    return { nome: a.nome.trim().slice(0, NOME_ABA_MAX) || 'Aba', quadros: limparQuadros(a.quadros, COLUNAS), ...(Object.keys(pc).length && { pc }) };
   });
   return abas.length ? { abas } : null;
+}
+
+function limparQuadros(lista, colunas) {
+  let bons = [];
+  const ids = new Set();
+  for (const q of lista) {
+    if (!q || !Object.hasOwn(TIPOS, q.k) || !['x', 'y', 'w', 'h'].every((c) => Number.isInteger(q[c]))) continue;
+    const [minW, minH] = TIPOS[q.k].min;
+    const w = entre(q.w, minW, MAIOR), h = entre(q.h, minH, MAIOR);
+    let id = typeof q.id === 'string' && q.id ? q.id : 'q';
+    while (ids.has(id)) id += '+';
+    ids.add(id);
+    const bom = { id, k: q.k, x: entre(q.x, 0, colunas - w), y: entre(q.y, 0, 500), w, h, ...(q.k === 'silo' && { silo: typeof q.silo === 'string' ? q.silo : 's1' }) };
+    bons = bons.some((x) => sobrepoe(x, bom)) ? assentar([...bons, bom], bons[0]) : [...bons, bom];
+  }
+  return bons;
 }
 
 export const painelDe = (estado) => estado.painel ?? painelInicial();
