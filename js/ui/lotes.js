@@ -139,6 +139,7 @@ export function desenhar(container, app, opcoes = {}) {
       el('button', { type: 'button', onclick: () => seletor.click() }, 'Importar acertos'),
       el('button', { type: 'button', class: 'primario', onclick: () => app.irPara('lotes', { lancar: true }) }, '+ Lançar lote')),
     seletor,
+    estado.lotes.length ? el('button', { type: 'button', class: 'largo ver-estatisticas', onclick: () => app.irPara('estatisticas') }, 'Estatísticas e valores dos lotes') : null,
     estado.lotes.length || estado.aberto ? el('div', { class: `backup-linha${dias == null || dias > 7 ? ' atrasado' : ''}` },
       el('span', {}, dias == null ? 'Ainda sem cópia de segurança' : dias === 0 ? 'Último backup: hoje' : `Último backup há ${dias} ${dias === 1 ? 'dia' : 'dias'}`),
       el('button', { type: 'button', class: 'pequeno', onclick: () => mandarCopia(app) }, 'Mandar cópia')) : null,

@@ -1,4 +1,4 @@
-// Conteúdo dos 12 quadros do painel. Cada um se arruma no tamanho que tem (w x h casinhas).
+// Conteúdo dos quadros do painel. Cada um se arruma no tamanho que tem (w x h casinhas).
 // `juntarDados` faz as contas uma vez por desenho; os quadros só mostram.
 import { el } from './comum.js';
 import { hojeISO } from './hoje.js';
@@ -13,7 +13,8 @@ import { pesoIdeal } from '../tabelas.js';
 import { formatar } from '../numeros.js';
 import { indicadores } from '../lancamento.js';
 import { listarLotes, proximoNumero } from '../estado.js';
-import { ranking, resumo } from '../estatisticas.js';
+import { ranking, resumo, valorDe } from '../estatisticas.js';
+import { dinheiroDos } from '../dinheiro.js';
 import { diasDesde } from '../backup.js';
 import { notasDe, pendentes, alternarTarefa, emOrdem } from '../notas.js';
 
@@ -35,6 +36,7 @@ export function juntarDados(estado, agora = new Date()) {
     peso: aberto ? A.ultimoPeso(aberto) : null,
     luz: aberto ? linhaDoDia(aberto.luz, s.dia) : null,
     medias: resumo(estado.lotes),
+    din: dinheiroDos(estado.lotes),
     backup: diasDesde(estado.ultimoBackup, agora),
     notas: notasDe(estado),
   };
@@ -47,6 +49,9 @@ const ICONES = {
   gauge: 'M12 3a9 9 0 019 9h-2a7 7 0 00-14 0H3a9 9 0 019-9zm1 9.3l4-5.3 1.4 1.1-4 5.5A2 2 0 1113 12.3z',
   luz: 'M12 2a7 7 0 014 12.7V17H8v-2.3A7 7 0 0112 2zM9 19h6v2H9z',
   nuvem: 'M12 4a6 6 0 015.7 4.1A4.5 4.5 0 0117.5 17H7a5 5 0 01-.6-10A6 6 0 0112 4zm-1 5v4H8l4 4 4-4h-3V9z',
+  sobe: 'M4 16l5-5 4 4 5.6-5.6V13H21V6h-7v2.4h3.2L13 12.2l-4-4-6.4 6.4z',
+  desce: 'M4 8l5 5 4-4 5.6 5.6V11H21v7h-7v-2.4h3.2L13 11.8l-4 4L2.6 9.4z',
+  dinheiro: 'M3 6h18v12H3zm2 2v8h14V8zm7 1a3 3 0 110 6 3 3 0 010-6z',
   check: 'M9 16l-4-4 1.4-1.4L9 13.2l8.6-8.6L19 6z',
   gota: 'M12 3l5 3v7l-3 4h-4l-3-4V6zM8 20h8v2H8z',
 };
@@ -380,7 +385,9 @@ function backup({ w, h, app, d }) {
 function ultimo({ w, h, H, d }) {
   if (!d.ultimo) return [rot('Último e melhor lote'), texto('Lance um lote para ver aqui.')];
   const dados = (l) => { const i = indicadores(l); return { nome: `Lote ${l.numero ?? '?'}`, iep: formatar(i.iep, 0), est: i.iepCalculado, ca: formatar(i.ca, 2), peso: formatar(l.pesoMedio, 2), mort: pct(i.mortalidade), idade: formatar(l.idade, 0) }; };
-  const u = dados(d.ultimo), m = d.melhor && dados(d.melhor);
+  const u = dados(d.ultimo);
+  if (u.est && w > 2 && h > 1) u.iep = `est. ${u.iep}`;
+  const m = d.melhor && dados(d.melhor);
   const nada = { iep: '—', ca: '—', peso: '—', mort: '—', idade: '—' };
   const agora = d.aberto && {
     nome: 'Agora', est: true, iep: d.est.iep ? formatar(d.est.iep, 0) : '—', ca: d.est.ca ? formatar(d.est.ca, 2) : '—',
@@ -398,7 +405,140 @@ function ultimo({ w, h, H, d }) {
     sobra > 34 ? el('p', { class: 'q-texto' }, m ? `Melhor pelo IEP da Aurora.${u.est ? ' O do último é estimado.' : ''}` : 'O melhor aparece quando houver lote com o IEP da Aurora.') : !m && sobra >= 18 ? lin('Falta o IEP da Aurora') : null];
 }
 
-const DESENHOS = { silos, silo, lote, peso, mort, iep, seca, luz, lancar, notas, ultimo, backup };
+// ---------- Dinheiro dos lotes ----------
+const R$ = (n, casas = 0) => `R$ ${formatar(n, casas)}`;
+const mil = (n) => (Math.abs(n) >= 1000 ? `${formatar(n / 1000, 1)} mil` : formatar(n, 0));
+const comSinal = (n) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${formatar(Math.abs(n), 0)}%`;
+const ladoDe = (n) => (Math.round(n) > 0 ? 'bom' : Math.round(n) < 0 ? 'ruim' : '');
+const nl = (l) => `L${l.numero ?? '?'}`;
+const semValor = (w, titulo) => (w === 1 ? pequeno('dinheiro', '—', 'sem valor') : [rot(titulo), texto('Falta o valor recebido nos lotes.')]);
+
+function valor({ w, h, H, d }) {
+  const { din } = d, u = din.ultimo;
+  if (!u) return semValor(w, 'Último lote em R$');
+  const ave = R$(din.porAve.ultimo, 2), nome = `Lote ${u.numero ?? '?'}`;
+  if (w === 1) {
+    const base = pequeno('dinheiro', mil(u.valorRecebido), `R$ ${nome.toLowerCase()}`);
+    return h === 1 ? base : [...base, el('b', { class: 'n q-livre' }, formatar(din.porAve.ultimo, 2)), el('span', { class: 'm' }, 'R$ por ave')];
+  }
+  const cm = din.contraMedia;
+  if (h === 1) {
+    return w === 2 ? [rot(nome), grande(R$(u.valorRecebido)), lin(`${ave} por ave`)]
+      : [rot(nome), colunas(coluna(R$(u.valorRecebido), 'recebido'), coluna(formatar(din.porAve.ultimo, 2), 'R$ por ave'), cm != null && w > 3 ? coluna(comSinal(cm), 'da média', ladoDe(cm)) : null)];
+  }
+  const largo = w > 2;
+  return [rot(nome, largo ? 'último com valor' : ''), grande(R$(u.valorRecebido)), lin(`${ave} por ave`),
+    el('div', { class: 'q-linhas' }, linhas([
+      cm != null && [largo ? 'Contra a média' : 'Da média', comSinal(cm), ladoDe(cm)],
+      cm != null && [largo ? 'Média dos lotes' : 'Média', R$(din.valor.media)],
+      cm != null && [largo ? 'Média por ave' : 'Méd. ave', R$(din.porAve.media, 2)],
+      ['Por kg', R$(din.porKg.ultimo, 2)],
+      u.extras?.iepAurora != null && ['IEP Aurora', formatar(u.extras.iepAurora, 0)],
+      din.valor.melhor && din.valor.pontos.length > 1 && [largo ? `Maior valor (${nl(din.valor.melhor)})` : `Maior ${nl(din.valor.melhor)}`, R$(din.valor.melhor.valorRecebido)],
+      din.semValor && [largo ? 'Falta o valor do' : 'Falta', largo ? `lote ${din.semValor.numero ?? '?'}` : nl(din.semValor), 'ruim'],
+    ], H - 18 - 28 - 18 - 6))];
+}
+
+function medias({ w, h, H, d }) {
+  const { din } = d, m = din.medias;
+  if (!m.n) return w === 1 ? pequeno('dinheiro', '—', 'média') : [rot('Médias dos lotes'), texto('Lance um lote para ver aqui.')];
+  const v = (n, f) => (n == null ? '—' : f(n));
+  if (w === 1) {
+    const base = pequeno('dinheiro', v(m.mediaRecebido, mil), 'R$ média');
+    return h === 1 ? base : [...base, el('b', { class: 'n q-livre' }, v(m.porAveMedio, (n) => formatar(n, 2))), el('span', { class: 'm' }, 'R$ por ave')];
+  }
+  if (h === 1) {
+    if (w === 2) return [rot('Média por lote'), grande(v(m.mediaRecebido, R$)), lin(m.porAveMedio == null ? 'falta o valor' : `${R$(m.porAveMedio, 2)} por ave`)];
+    return [rot('Média dos lotes', `${m.n} ${m.n === 1 ? 'lote' : 'lotes'}`), colunas(coluna(v(m.mediaRecebido, mil), 'R$'), coluna(v(m.porAveMedio, (n) => formatar(n, 2)), 'R$ por ave'), coluna(v(m.iepMedio, (n) => formatar(n, 0)), 'IEP'), w > 3 ? coluna(formatar(m.caMedia, 2), 'conv.') : null)];
+  }
+  return [rot('Média dos lotes', w > 2 ? `${m.n} ${m.n === 1 ? 'lote' : 'lotes'}` : ''), el('div', { class: 'q-linhas' }, linhas([
+    ['Valor', v(m.mediaRecebido, R$)],
+    [w > 2 ? 'R$ por ave' : 'Por ave', v(m.porAveMedio, (n) => R$(n, 2))],
+    [w > 2 ? 'IEP da Aurora' : 'IEP', v(m.iepMedio, (n) => formatar(n, 0))],
+    ['Conversão', formatar(m.caMedia, 3)],
+    [w > 2 ? 'Mortalidade' : 'Mortal.', pct(m.mortalidadeMedia)],
+    [w > 2 ? 'R$ por kg' : 'Por kg', v(m.porKgMedio, (n) => R$(n, 2))],
+    ['Total', m.mediaRecebido == null ? '—' : R$(m.totalRecebido)],
+    ['Lotes', String(m.n)],
+  ], H - 18 - 6))];
+}
+
+/** Linha lote a lote, com o valor do primeiro, do maior e do último. */
+function linhaLotes(W, H, pontos, fmt, rotulo) {
+  const vals = pontos.map((p) => p.valor), maior = Math.max(...vals), menor = Math.min(...vals);
+  const T = 16, B = 16, L = 16, faixa = maior - menor || 1;
+  const X = (i) => L + (i / (pontos.length - 1)) * (W - 2 * L), Y = (v) => H - B - 6 - ((v - menor) / faixa) * (H - T - B - 8);
+  const iMaior = vals.indexOf(maior), fim = pontos.length - 1;
+  const letra = (i) => { const t = fmt(vals[i]), m = t.length * 3.4; return `<text class="g-k" x="${Math.min(W - m, Math.max(m, X(i))).toFixed(1)}" y="${(Y(vals[i]) - 7).toFixed(1)}" text-anchor="middle">${t}</text>`; };
+  // O valor do maior só entra se não encostar no do último.
+  const longe = X(fim) - X(iMaior) > 62;
+  const o = `<path class="g-r" d="${vals.map((v, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(v).toFixed(1)}`).join('')}"/>`
+    + vals.map((v, i) => `<circle class="g-d" cx="${X(i).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="${pontos.length > 14 ? 2.6 : 4}"/>`).join('')
+    + letra(fim) + (longe ? letra(iMaior) : '')
+    + [0, fim].map((i) => `<text class="g-t" x="${i ? W : 0}" y="${H - 3}" text-anchor="${i ? 'end' : 'start'}">${nl(pontos[i].lote)}</text>`).join('');
+  return svg(`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><line class="g-a" x1="0" x2="${W}" y1="${H - B}" y2="${H - B}"/>${o}</svg>`, rotulo);
+}
+
+const palavraTend = (t) => (!t ? '—' : t.lado > 0 ? 'Subindo' : t.lado < 0 ? 'Caindo' : 'Estável');
+const corTend = (t) => (t?.lado > 0 ? 'bom' : t?.lado < 0 ? 'ruim' : '');
+const setaTend = (t) => (!t ? '—' : `${t.lado > 0 ? '▲ ' : t.lado < 0 ? '▼ ' : ''}${comSinal(t.pct)}`);
+
+function evol({ w, h, W, H, d }) {
+  const { din } = d, tv = din.tendValor, ti = din.tendIep;
+  if (!tv && !ti) return w === 1 ? pequeno('sobe', '—', 'evolução') : [rot('Evolução dos lotes'), texto(din.ultimo ? 'Aparece com 2 lotes com valor.' : 'Falta o valor recebido nos lotes.')];
+  if (w === 1) {
+    const base = [icone((tv ?? ti).lado < 0 ? 'desce' : 'sobe'), el('b', { class: `n curto ${corTend(tv ?? ti)}` }, palavraTend(tv ?? ti)), el('span', { class: 'm' }, tv ? 'valor' : 'IEP')];
+    return h === 1 || !tv ? base : [...base, el('b', { class: `n curto q-livre ${corTend(ti)}` }, palavraTend(ti)), el('span', { class: 'm' }, 'IEP')];
+  }
+  const n = (tv ?? ti).n, base = n === 1 ? 'último x anterior' : 'últimos 3 x 3 de antes';
+  if (h === 1) return [rot('Evolução', w > 2 ? base : ''), colunas(coluna(setaTend(tv), 'valor', corTend(tv)), coluna(setaTend(ti), 'IEP', corTend(ti)))];
+  const bloco = (nome, t, pontos, fmt, larg, alto) => el('div', {}, el('div', { class: 'lb' }, el('span', {}, nome), el('i', { class: corTend(t) }, setaTend(t))),
+    pontos.length > 1 ? linhaLotes(larg, alto - 18, pontos, fmt, `${nome} lote a lote`) : texto(`Falta ${nome === 'IEP' ? 'o IEP da Aurora' : 'o valor'}.`));
+  const V = (l, a) => bloco('Valor (R$)', tv, din.valor.pontos, mil, l, a), I = (l, a) => bloco('IEP', ti, din.iep, (x) => formatar(x, 0), l, a);
+  if (h === 2) {
+    if (w < 4) return [V(W, H - 18), lin(`IEP ${setaTend(ti)}`, corTend(ti))];
+    const meio = Math.floor((W - 12) / 2);
+    return [rot('Evolução dos lotes', base), el('div', { class: 'q-dois' }, V(meio, H - 18), I(meio, H - 18))];
+  }
+  const cada = Math.floor((H - 8) / 2);
+  return [V(W, cada), I(W, cada)];
+}
+
+/** Barras lote a lote, com o melhor e o pior marcados na cor e no texto. */
+function barrasLotes(W, H, x, rotulo) {
+  const cabem = Math.max(2, Math.floor(W / 30)), pts = x.pontos.slice(-cabem);
+  const passo = W / pts.length, larg = Math.min(26, passo * 0.7), chao = H - 16, topo = 15;
+  const maior = Math.max(...pts.map((p) => p.valor), 0.01);
+  const o = pts.map((p, k) => {
+    const cx = passo * k + passo / 2, alto = Math.max(2, (Math.max(0, p.valor) / maior) * (chao - topo)), r = Math.min(4, alto / 2);
+    const cor = p.lote === x.melhor && x.pior ? 'melhor' : p.lote === x.pior ? 'pior' : '';
+    const a = cx - larg / 2, b = cx + larg / 2;
+    return `<path class="g-b g-lote ${cor}" d="M${a} ${chao}V${chao - alto + r}Q${a} ${chao - alto} ${a + r} ${chao - alto}H${b - r}Q${b} ${chao - alto} ${b} ${chao - alto + r}V${chao}Z"/>`
+      + `<text class="g-k" x="${cx}" y="${chao - alto - 4}" text-anchor="middle">${formatar(p.valor, 2)}</text><text class="g-t" x="${cx}" y="${H - 3}" text-anchor="middle">${nl(p.lote)}</text>`;
+  }).join('');
+  return svg(`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><line class="g-a" x1="0" x2="${W}" y1="${chao}" y2="${chao}"/>${o}</svg>`, rotulo);
+}
+
+const porMedida = (k, titulo, unidade) => ({ w, h, W, H, d }) => {
+  const x = d.din[k], f = (n) => formatar(n, 2);
+  if (!d.din.ultimo) return semValor(w, titulo);
+  const u = f(x.ultimo), nome = nl(d.din.ultimo), varios = Boolean(x.pior);
+  const vm = f(valorDe(x.melhor, k)), vp = varios && f(valorDe(x.pior, k));
+  if (w === 1) {
+    const base = pequeno('dinheiro', u, unidade);
+    return h === 1 || !varios ? base : [...base, el('b', { class: 'n q-livre' }, f(x.media)), el('span', { class: 'm' }, 'média')];
+  }
+  if (h === 1) {
+    if (w === 2) return [rot(titulo), grande(`R$ ${u}`), lin(varios ? `média ${f(x.media)}` : nome)];
+    return [rot(titulo), colunas(coluna(u, `último ${nome}`), varios ? coluna(f(x.media), 'média') : null, varios ? coluna(vm, `melhor ${nl(x.melhor)}`) : null, varios && w > 3 ? coluna(vp, `pior ${nl(x.pior)}`) : null)];
+  }
+  return [rot(titulo, varios ? `média ${f(x.media)}` : ''), varios ? el('div', { class: 'q-leg lotes' }, el('i', { class: 'melhor' }), `melhor ${nl(x.melhor)}`, el('i', { class: 'pior' }), `pior ${nl(x.pior)}`) : lin(nome),
+    barrasLotes(W, H - 18 - 18, x, `${titulo}, lote a lote`)];
+};
+const porAve = porMedida('porAve', 'R$ por ave', 'R$ por ave');
+const porKg = porMedida('porKg', 'R$ por kg', 'R$ por kg');
+
+const DESENHOS = { valor, medias, evol, porAve, porKg, silos, silo, lote, peso, mort, iep, seca, luz, lancar, notas, ultimo, backup };
 
 /** Preenche `caixa` com o conteúdo do quadro. `coluna` é a largura de uma casinha, em pontos. */
 export function preencher(caixa, q, d, app, coluna_) {
@@ -425,6 +565,11 @@ export function abrirQuadro(q, app) {
     lancar: () => app.irPara('lancar'),
     notas: () => app.irPara('notas'),
     ultimo: () => app.irPara('estatisticas'),
+    valor: () => { const l = dinheiroDos(app.estado.lotes).ultimo; if (l) app.irPara('lotes', { resumo: l.id }); else app.irPara('lotes'); },
+    medias: () => app.irPara('estatisticas'),
+    evol: () => app.irPara('estatisticas', { medida: 'valor' }),
+    porAve: () => app.irPara('estatisticas', { medida: 'porAve' }),
+    porKg: () => app.irPara('estatisticas', { medida: 'porKg' }),
     backup: () => app.irPara('configuracoes'),
   })[q.k]();
 }

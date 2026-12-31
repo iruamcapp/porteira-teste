@@ -4,27 +4,30 @@
 import { el } from './comum.js';
 import { carregarGsap, criarGrafico, reduzMovimento } from './grafico.js';
 import {
-  filtrar, anosDisponiveis, resumo, porAno, serie, ranking, comparar, MEDIDAS, anoDoLote,
+  filtrar, anosDisponiveis, resumo, porAno, serie, ranking, comparar, MEDIDAS, anoDoLote, valorDe,
 } from '../estatisticas.js';
 import { formatar } from '../numeros.js';
 
 const FMT = {
   valor: { curto: (v) => `${formatar(v / 1000, 0)} mil`, eixo: (v) => `${formatar(v / 1000, 0)} mil`, longo: (v) => `R$ ${formatar(v, 0)}`, forma: 'barras' },
+  porAve: { curto: (v) => formatar(v, 2), eixo: (v) => formatar(v, 2), longo: (v) => `R$ ${formatar(v, 2)}`, forma: 'barras' },
+  porKg: { curto: (v) => formatar(v, 2), eixo: (v) => formatar(v, 2), longo: (v) => `R$ ${formatar(v, 2)}`, forma: 'barras' },
   iep: { curto: (v) => formatar(v, 0), eixo: (v) => formatar(v, 0), longo: (v) => formatar(v, 0), forma: 'barras' },
   ca: { curto: (v) => formatar(v, 3), eixo: (v) => formatar(v, 2), longo: (v) => formatar(v, 3), forma: 'linha' },
   mortalidade: { curto: (v) => `${formatar(v, 1)}%`, eixo: (v) => `${formatar(v, 1)}%`, longo: (v) => `${formatar(v, 2)} %`, forma: 'linha' },
   pesoMedio: { curto: (v) => formatar(v, 2), eixo: (v) => formatar(v, 2), longo: (v) => `${formatar(v, 3)} kg`, forma: 'linha' },
   idade: { longo: (v) => `${formatar(v, Number.isInteger(v) ? 0 : 1)} dias` },
 };
-const NOMES_CURTOS = { valor: 'Valor recebido', iep: 'IEP', ca: 'Conversão', mortalidade: 'Mortalidade', pesoMedio: 'Peso médio' };
+const NOMES_CURTOS = { valor: 'Valor recebido', porAve: 'R$ por ave', porKg: 'R$ por kg', iep: 'IEP', ca: 'Conversão', mortalidade: 'Mortalidade', pesoMedio: 'Peso médio' };
 const traco = (v, f) => (v == null ? '—' : f(v));
 
-export async function desenhar(container, app) {
+/** `opcoes.medida`: qual gráfico já vem escolhido. */
+export async function desenhar(container, app, opcoes = {}) {
   const vez = container.dataset.vez;
   const gsap = await carregarGsap();
   if (container.dataset.vez !== vez) return; // trocou de aba enquanto a GSAP carregava
   const reduz = reduzMovimento();
-  let medida = 'valor', ordem = 'valor', escolhaA = null, escolhaB = null, ultimoResumo = null;
+  let medida = NOMES_CURTOS[opcoes.medida] ? opcoes.medida : 'valor', ordem = 'valor', escolhaA = null, escolhaB = null, ultimoResumo = null;
 
   const filtroAviario = el('select', { id: 'e-aviario', 'aria-label': 'Aviário', onchange: (e) => mudarPref('aviarioEstat', e.target.value) });
   const filtroAno = el('select', { id: 'e-ano', 'aria-label': 'Período', onchange: (e) => mudarPref('anoEstat', e.target.value) });
@@ -106,7 +109,7 @@ export async function desenhar(container, app) {
       p.secAnos,
       el('section', { class: 'card' },
         el('h2', {}, 'Do melhor para o pior'),
-        chips([['valor', 'Valor recebido'], ['iep', 'IEP']], ordem, (v) => { ordem = v; desenharRanking(lotesDoFiltro().lotes); }, 'Ordenar por'),
+        chips([['valor', 'Valor recebido'], ['porAve', 'R$ por ave'], ['iep', 'IEP']], ordem, (v) => { ordem = v; desenharRanking(lotesDoFiltro().lotes); }, 'Ordenar por'),
         p.ranking),
       el('section', { class: 'card' },
         el('h2', {}, 'Comparar 2 lotes'),
@@ -129,6 +132,8 @@ export async function desenhar(container, app) {
     const tiles = [
       ['totalRecebido', `Recebido no período (${r.n} lotes)`, (v) => `R$ ${formatar(v, 0)}`, true],
       ['mediaRecebido', 'Média por lote', (v) => `R$ ${formatar(v, 0)}`],
+      ['porAveMedio', 'R$ por ave, em média', (v) => `R$ ${formatar(v, 2)}`],
+      ['porKgMedio', 'R$ por kg, em média', (v) => `R$ ${formatar(v, 2)}`],
       ['iepMedio', 'IEP médio (Aurora)', (v) => formatar(v, 0)],
       ['caMedia', 'Conversão média', (v) => formatar(v, 3)],
       ['mortalidadeMedia', 'Mortalidade média', (v) => `${formatar(v, 2)} %`],
@@ -154,7 +159,7 @@ export async function desenhar(container, app) {
     const f = FMT[medida], menor = MEDIDAS[medida].menorEhMelhor;
     const pontos = serie(lotes, medida);
     if (pontos.length < 2) {
-      partes.textoLotes.textContent = medida === 'valor' ? 'Menos de 2 lotes deste filtro têm o valor recebido.' : 'Faltam lotes com este número.';
+      partes.textoLotes.textContent = ['valor', 'porAve', 'porKg'].includes(medida) ? 'Menos de 2 lotes deste filtro têm o valor recebido.' : 'Faltam lotes com este número.';
       partes.grafLotes.hidden = true;
       return;
     }
@@ -202,7 +207,7 @@ export async function desenhar(container, app) {
     const lis = partes.ranking;
     const antes = new Map([...lis.children].map((li) => [li.dataset.id, li.getBoundingClientRect().top]));
     const max = lista.length ? valor(lista[0]) : 1;
-    function valor(l) { return ordem === 'valor' ? l.valorRecebido : l.extras.iepAurora; }
+    function valor(l) { return valorDe(l, ordem); }
     const vistos = new Set();
     lista.forEach((l, i) => {
       vistos.add(l.id);
@@ -216,7 +221,7 @@ export async function desenhar(container, app) {
       gsap.to(li.querySelector('.fundo'), { scaleX: Math.max(0.05, valor(l) / max), duration: reduz ? 0 : 0.3, overwrite: true });
     });
     [...lis.children].forEach((li) => { if (!vistos.has(li.dataset.id)) li.remove(); });
-    if (!lista.length) lis.replaceChildren(el('li', { class: 'vazio' }, ordem === 'valor' ? 'Nenhum lote com valor recebido neste filtro.' : 'Nenhum lote com o índice da Aurora neste filtro.'));
+    if (!lista.length) lis.replaceChildren(el('li', { class: 'vazio' }, ordem !== 'iep' ? 'Nenhum lote com valor recebido neste filtro.' : 'Nenhum lote com o índice da Aurora neste filtro.'));
     if (reduz) return;
     [...lis.children].forEach((li) => {
       const antigo = antes.get(li.dataset.id);

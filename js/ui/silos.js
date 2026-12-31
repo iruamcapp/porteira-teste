@@ -2,7 +2,7 @@
 import { el, campo, confirmar, dataBR, diaLocal, formatarEnquantoDigita } from './comum.js';
 import { miniSilo, editorNivel, escalaDe } from './desenho-silo.js';
 import * as R from '../racao.js';
-import { ANEIS_MAX, medidas, alturaPara, volume, capacidade } from '../silo.js';
+import { ANEIS_MAX, descreverAltura, medidas, alturaPara, volume, capacidade } from '../silo.js';
 import { registrarEntrega, apagarEntrega, ehDoProximo } from '../andamento.js';
 import { lerValor } from '../lancamento.js';
 import { formatar } from '../numeros.js';
@@ -106,7 +106,8 @@ function desenharSituacao(container, app) {
           ? el('span', { class: 'toneladas' }, `${formatar(R.kgDo(s, x), 0)} kg`, x.real ? null : el('small', {}, ' estimado'))
           : el('span', { class: 'dica' }, 'Ainda sem leitura'),
         el('span', { class: 'dica' }, `${R.TIPOS[x.tipo]}, ${x.quando ? `${formatar(cheio(s, x), 0)}% cheio, ` : ''}cabe ${toneladas(R.cabeKg(s, x))}`),
-        el('span', { class: 'dica' }, `${x.modelo} pés, ${nAneis(x)}${x.lidoEm ? `. Lido em ${diaLocal(x.lidoEm).slice(0, 5)}` : ''}`)),
+        el('span', { class: 'dica' }, `${x.modelo} pés, ${nAneis(x)}${x.lidoEm ? `. Lido em ${diaLocal(x.lidoEm).slice(0, 5)}` : ''}`),
+        x.quando ? el('span', { class: 'dica' }, `Nível: ${descreverAltura(medidas(x), (h1 + h2) / 2)}`) : null),
       el('span', { class: 'seta', 'aria-hidden': 'true' }, '›'));
   };
 
@@ -117,11 +118,16 @@ function desenharSituacao(container, app) {
       : el('p', { class: 'dica' }, 'Comece lendo o nível dos três silos.'),
     linhaPrevisao(p, agora),
     p.parado ? el('p', { class: 'aviso-silo' }, 'Aves carregadas: os silos estão parados. O que sobrou fica para o próximo lote.') : null,
-    lidos && app.estado.aberto && !p.parado && !s.aberto ? el('p', { class: 'aviso-silo' }, 'Toque no silo de onde estão comendo e marque "Este é o aberto".') : null,
+    lidos && app.estado.aberto && !p.parado && !s.aberto ? el('p', { class: 'aviso-silo' }, 'Marque abaixo de qual silo estão comendo.') : null,
     cartaoDensidade(app, s),
     el('div', { class: 'botoes acoes-silo' },
       el('button', { type: 'button', class: 'primario', onclick: abrir(app, 'ler') }, 'Ler silos'),
       el('button', { type: 'button', class: 'primario', onclick: abrir(app, 'chegou') }, 'Chegou ração')),
+    lidos && app.estado.aberto && !p.parado ? el('div', { class: 'comendo-de' }, el('span', { class: 'rotulo' }, 'Abrir (de qual estão comendo)'),
+      el('div', { class: 'segmentos tres', role: 'group', 'aria-label': 'De qual silo estão comendo' }, s.lista.map((x) => el('button', {
+        type: 'button', 'aria-pressed': String(s.aberto === x.id),
+        onclick: () => { if (s.aberto !== x.id) { gravar(app, (g, ctx) => R.abrirSilo(g, x.id, ctx, new Date())); app.avisar(`${x.nome} aberto.`); } },
+      }, x.nome)))) : null,
     el('div', { class: 'lista-silos' }, s.lista.map(cartao)),
     el('button', { type: 'button', class: 'largo', onclick: abrir(app, 'densidade') }, 'Calcular densidade'),
     guardado.desfazer ? el('button', {

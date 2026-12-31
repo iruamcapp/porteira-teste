@@ -4,6 +4,8 @@ import { indicadores } from './lancamento.js';
 
 export const MEDIDAS = {
   valor: { rotulo: 'Valor recebido', menorEhMelhor: false },
+  porAve: { rotulo: 'R$ por ave entregue', menorEhMelhor: false },
+  porKg: { rotulo: 'R$ por kg entregue', menorEhMelhor: false },
   iep: { rotulo: 'IEP', menorEhMelhor: false },
   ca: { rotulo: 'Conversão alimentar', menorEhMelhor: true },
   mortalidade: { rotulo: 'Mortalidade', menorEhMelhor: true },
@@ -23,6 +25,9 @@ export const anosDisponiveis = (lotes) => [...new Set(lotes.map(anoDoLote))].sor
 export function valorDe(lote, medida) {
   switch (medida) {
     case 'valor': return lote.valorRecebido;
+    // Divisões dos números do acerto.
+    case 'porAve': return lote.valorRecebido == null ? null : lote.valorRecebido / lote.entregues;
+    case 'porKg': return lote.valorRecebido == null ? null : lote.valorRecebido / (lote.entregues * lote.pesoMedio);
     case 'pesoMedio': return lote.pesoMedio;
     case 'idade': return lote.idade;
     // Só o IEP oficial (o da Aurora): o calculado pelo app é estimativa e não se mistura.
@@ -40,6 +45,8 @@ export function resumo(lotes) {
     n: lotes.length,
     totalRecebido: recebidos.reduce((a, b) => a + b, 0),
     mediaRecebido: media(recebidos),
+    porAveMedio: media(valores(lotes, 'porAve')),
+    porKgMedio: media(valores(lotes, 'porKg')),
     iepMedio: media(valores(lotes, 'iep')),
     caMedia: media(valores(lotes, 'ca')),
     mortalidadeMedia: media(valores(lotes, 'mortalidade')),

@@ -5,7 +5,7 @@ export const COLUNAS = 4;
 const MAIOR = 4;
 export const NOME_ABA_MAX = 14;
 
-export const GRUPOS = ['Lote atual', 'Silos e ração', 'Resultados', 'Dia a dia'];
+export const GRUPOS = ['Lote atual', 'Silos e ração', 'Financeiro', 'Resultados', 'Dia a dia'];
 export const TIPOS = {
   lote: { nome: 'Resumo do lote', texto: 'Dia, aves vivas e mortalidade', grupo: 'Lote atual', min: [2, 1], ini: [4, 1] },
   peso: { nome: 'Peso x ideal', texto: 'Última pesagem contra a tabela', grupo: 'Lote atual', min: [2, 1], ini: [4, 2] },
@@ -15,16 +15,25 @@ export const TIPOS = {
   silo: { nome: 'Um silo', texto: 'Você escolhe qual', grupo: 'Silos e ração', min: [1, 1], ini: [2, 2] },
   seca: { nome: 'Próximo silo a secar', texto: 'Qual silo e em quantas horas', grupo: 'Silos e ração', min: [1, 1], ini: [2, 1] },
   luz: { nome: 'Luz de hoje', texto: 'Hora que apaga e que acende', grupo: 'Lote atual', min: [1, 1], ini: [2, 1] },
+  valor: { nome: 'Último lote em R$', texto: 'Valor do acerto e R$ por ave', grupo: 'Financeiro', min: [1, 1], ini: [2, 2] },
+  medias: { nome: 'Médias dos lotes', texto: 'Valor, R$ por ave, IEP, conversão', grupo: 'Financeiro', min: [1, 1], ini: [2, 2] },
+  evol: { nome: 'Evolução dos lotes', texto: 'Valor e IEP, lote a lote', grupo: 'Financeiro', min: [1, 1], ini: [4, 2] },
+  porAve: { nome: 'R$ por ave', texto: 'Cada lote, com o melhor e o pior', grupo: 'Financeiro', min: [1, 1], ini: [4, 2] },
+  porKg: { nome: 'R$ por kg entregue', texto: 'Valor do acerto pelo peso das aves', grupo: 'Financeiro', min: [1, 1], ini: [4, 1] },
   ultimo: { nome: 'Último e melhor lote', texto: 'IEP, conversão e peso', grupo: 'Resultados', min: [2, 1], ini: [4, 2] },
   lancar: { nome: 'Lançar rápido', texto: 'Mortes, peso, ração e silos', grupo: 'Dia a dia', min: [1, 1], ini: [4, 1] },
   notas: { nome: 'Tarefas e notas', texto: 'O que falta fazer', grupo: 'Dia a dia', min: [1, 1], ini: [2, 2] },
   backup: { nome: 'Backup', texto: 'Há quantos dias mandou a cópia', grupo: 'Dia a dia', min: [1, 1], ini: [2, 1] },
 };
 
+/** Os quadros de dinheiro, no topo do arranjo Resultados. */
+const FINANCEIROS = [['valor', 0, 0, 2, 2], ['medias', 2, 0, 2, 2], ['evol', 0, 2, 4, 2], ['porAve', 0, 4, 4, 2], ['porKg', 0, 6, 4, 1]];
+const VERSAO = 2; // 2: ganhou os quadros financeiros
+
 export const ARRANJOS = {
   lote: { nome: 'Lote', texto: 'o dia a dia', quadros: [['lote', 0, 0, 4, 1], ['mort', 0, 1, 2, 1], ['iep', 2, 1, 2, 1], ['silos', 0, 2, 4, 2], ['peso', 0, 4, 4, 2], ['luz', 0, 6, 2, 1], ['backup', 2, 6, 2, 1]] },
   silos: { nome: 'Silos e ração', texto: 'cada silo', quadros: [['silo', 0, 0, 2, 3, 's1'], ['silo', 2, 0, 2, 3, 's2'], ['silo', 0, 3, 2, 2, 's3'], ['seca', 2, 3, 2, 2], ['luz', 0, 5, 4, 1], ['lancar', 0, 6, 4, 1]] },
-  resultados: { nome: 'Resultados', texto: 'lotes e médias', quadros: [['ultimo', 0, 0, 4, 2], ['iep', 0, 2, 2, 2], ['peso', 2, 2, 2, 2], ['mort', 0, 4, 4, 2]] },
+  resultados: { nome: 'Resultados', texto: 'dinheiro, lotes e médias', quadros: [...FINANCEIROS, ['ultimo', 0, 7, 4, 2], ['iep', 0, 9, 2, 2], ['peso', 2, 9, 2, 2], ['mort', 0, 11, 4, 2]] },
   acao: { nome: 'Ação do dia', texto: 'o que fazer agora', quadros: [['lancar', 0, 0, 4, 1], ['notas', 0, 1, 2, 3], ['seca', 2, 1, 2, 1], ['mort', 2, 2, 2, 1], ['luz', 2, 3, 2, 1], ['backup', 0, 4, 2, 1], ['silos', 2, 4, 2, 1]] },
 };
 
@@ -32,6 +41,7 @@ export const quadrosDoArranjo = (qual) => ARRANJOS[qual].quadros
   .map(([k, x, y, w, h, silo], i) => ({ id: `${qual}-${i + 1}`, k, x, y, w, h, ...(silo && { silo }) }));
 
 export const painelInicial = () => ({
+  v: VERSAO,
   abas: [['Lote', 'lote'], ['Resultados', 'resultados'], ['Ação', 'acao']].map(([nome, a]) => ({ nome, quadros: quadrosDoArranjo(a) })),
 });
 
@@ -150,7 +160,21 @@ export function limparPainel(p) {
     const pc = Object.fromEntries(COLUNAS_PC.filter((c) => Array.isArray(a.pc?.[c])).map((c) => [c, limparQuadros(a.pc[c], c)]));
     return { nome: a.nome.trim().slice(0, NOME_ABA_MAX) || 'Aba', quadros: limparQuadros(a.quadros, COLUNAS), ...(Object.keys(pc).length && { pc }) };
   });
-  return abas.length ? { abas } : null;
+  if (!abas.length) return null;
+  return { v: VERSAO, abas: p.v >= VERSAO ? abas : comFinanceiros(abas) };
+}
+
+/** Painel guardado antes dos quadros financeiros: eles entram uma vez só, embaixo do que a pessoa já tinha na aba Resultados. */
+function comFinanceiros(abas) {
+  const i = abas.findIndex((a) => a.nome === 'Resultados');
+  if (i < 0) return abas;
+  const juntar = (quadros) => {
+    const y0 = linhasDe(quadros), ja = new Set(quadros.map((q) => q.k));
+    return [...quadros, ...FINANCEIROS.filter(([k]) => !ja.has(k)).map(([k, x, y, w, h]) => ({ id: `fin-${k}`, k, x, y: y0 + y, w, h }))];
+  };
+  return abas.map((a, j) => (j !== i ? a : {
+    ...a, quadros: juntar(a.quadros), ...(a.pc && { pc: Object.fromEntries(Object.entries(a.pc).map(([c, l]) => [c, juntar(l)])) }),
+  }));
 }
 
 function limparQuadros(lista, colunas) {

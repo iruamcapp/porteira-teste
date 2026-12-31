@@ -222,8 +222,7 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-c
 .resumo .grande { grid-column: 1 / -1; }
 .resumo .grande strong { font-size: 1.6rem; }
 .resumo .indice strong { font-variant-numeric: normal; }
-.chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 10px; scrollbar-width: none; }
-.chips::-webkit-scrollbar { display: none; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 4px; margin-bottom: 10px; }
 .chips button { min-height: 36px; padding: 6px 12px; font-size: .86rem; border-radius: 999px; white-space: nowrap; }
 .chips button[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
 
@@ -778,3 +777,17 @@ button:disabled { opacity: .45; cursor: default; }
 }
 .lados p b { display: block; color: var(--text); }
 .contra-media + .dica, .tabela-iep + .dica { margin-top: 10px; }
+
+/* Quadros financeiros */
+.miolo .bom { color: var(--g-melhor); }
+.g-lote { fill: var(--g-barra); } .g-lote.melhor { fill: var(--g-melhor); } .g-lote.pior { fill: var(--g-pior); }
+.q-leg.lotes { height: 18px; }
+.q-leg.lotes i { width: 10px; height: 10px; border: 0; border-radius: 3px; }
+.q-leg.lotes i.melhor { background: var(--g-melhor); } .q-leg.lotes i.pior { background: var(--g-pior); margin-left: 8px; }
+.ver-estatisticas { margin-bottom: 14px; }
+.comendo-de { margin-top: 14px; }
+.comendo-de .segmentos { background: var(--seg, var(--g-grade)); margin: 6px 0 0; }
+.comendo-de .segmentos { margin-bottom: 14px; }
+/* O número continua legível quando a linha passa por trás. */
+.q-graf .g-k, .grafico svg text { paint-order: stroke; stroke: var(--card); stroke-width: 3px; stroke-linejoin: round; }
+.grafico .bolha text { stroke: none; }
