@@ -30,6 +30,16 @@ export const mudarLuz = (estado, luz) => (estado.aberto ? { ...estado, aberto: {
 export const encerrarAberto = (estado) => ({ ...estado, aberto: null });
 
 /** `valores`: { data: texto }. Texto vazio volta o dia para pendente. */
+/** Mortes digitadas que não fazem sentido: dia com mais de 3% das aves, ou soma maior que o lote. */
+export function conferirMortes(aberto, mudados) {
+  const todas = Object.values({ ...aberto.mortes, ...Object.fromEntries(Object.entries(mudados).map(([d, v]) => [d, Number(v) || 0])) });
+  const total = (aberto.mortesAntes ?? 0) + todas.reduce((t, n) => t + (Number(n) || 0), 0);
+  return {
+    demais: total > aberto.pintos,
+    dias: Object.entries(mudados).filter(([, v]) => Number(v) > aberto.pintos * 0.03).map(([data, v]) => ({ data, mortes: Number(v) })),
+  };
+}
+
 export function registrarMortes(estado, valores) {
   if (!estado.aberto) return estado;
   const mortes = { ...estado.aberto.mortes };

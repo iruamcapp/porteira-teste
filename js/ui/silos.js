@@ -260,9 +260,12 @@ function desenharChegada(container, app, preferido) {
     entrega.itens.length > 1 ? el('button', { type: 'button', class: 'pequeno perigo', onclick: () => { entrega.itens.splice(i, 1); redesenhar(); } }, 'Tirar') : null));
 
   function salvar() {
+    if (!entrega) return; // segundo toque no botão
     const itens = itensValidos();
     if (itens.length !== entrega.itens.length) { erro.textContent = 'Digite os kg de cada linha.'; return; }
     if (!entrega.data || entrega.data > hojeISO()) { erro.textContent = 'Escolha a data da entrega (não pode ser no futuro).'; return; }
+    const estranhos = itens.filter((i) => i.kg < 500 || i.kg > 40000);
+    if (estranhos.length && !confirmar(`${estranhos.map((i) => `${formatar(i.kg, 0)} kg`).join(' e ')}: confira. O número é em kg, não em toneladas.\n\nSalvar assim mesmo?`)) return;
     const niveis = {};
     for (const id of new Set(itens.map((i) => i.siloId))) {
       for (const momento of ['antes', 'depois']) if (entrega.marcados[`${id}-${momento}`] && entrega.mexidos[`${id}-${momento}`]) (niveis[id] ??= {})[momento] = entrega.niveis[id][momento];
@@ -328,7 +331,7 @@ function desenharUm(container, app) {
     },
   }, 'Salvar leitura');
   const certo = el('button', { type: 'button', class: 'largo', onclick: () => marcar() }, 'Está certo assim');
-  const ver = el('button', { type: 'button', class: 'largo', onclick: () => baixar() }, 'Ver baixar nas próximas 48 h');
+  const ver = el('button', { type: 'button', class: 'largo', onclick: () => { palco.scrollIntoView({ block: 'start' }); baixar(); } }, 'Ver baixar nas próximas 48 h');
   const temDescida = estaAberto && comLote && x.quando && x.m3 > 0;
   const atualizar = () => { mostrar(m3Atual()); salvar.hidden = !ficha.mexeu; certo.hidden = ficha.mexeu; ver.hidden = ficha.mexeu || !temDescida; };
   function marcar() { ficha.mexeu = true; atualizar(); }
@@ -479,7 +482,7 @@ function desenharDensidade(container, app) {
   const partes = medida.jeito === 'balde' ? peloBalde(app, s) : peloNivel(app, s, redesenhar);
   container.replaceChildren(...[topo(app, 'Calcular densidade'),
     cartaoDensidade(app, s),
-    el('div', { class: 'segmentos', role: 'group', 'aria-label': 'Jeito de medir' }, [['balde', 'Pelo balde'], ['nivel', 'Pelo nível do silo']].map(([k, nome]) => el('button', {
+    el('div', { class: 'segmentos na-pagina', role: 'group', 'aria-label': 'Jeito de medir' }, [['balde', 'Pelo balde'], ['nivel', 'Pelo nível do silo']].map(([k, nome]) => el('button', {
       type: 'button', 'aria-pressed': String(medida.jeito === k), onclick: () => { medida.jeito = k; redesenhar(); },
     }, nome))),
     partes, emUso(app, s)].filter(Boolean));

@@ -22,6 +22,7 @@ let filtro = 'Todos';
 let desfazer = []; // painéis anteriores (só enquanto edita)
 let mostrar = null; // id do quadro recém-posto, para rolar até ele
 let gesto = null; // arrastar ou redimensionar em curso
+let cancelado = 0; // hora em que o sistema tomou o dedo no meio de um arrasto
 let ignorarToque = 0; // depois de um arrasto, o "clique" que sobra não conta
 let grade = null; // elemento da grade na tela
 
@@ -40,7 +41,10 @@ export const subtela = () => tela;
 /** Está no meio de um gesto? (a tela não pode ser redesenhada por fora) */
 export const mexendo = () => gesto !== null;
 export function irParaSubtela(destino) {
+  // O deslizar da borda (voltar do Android) pegou no meio de um arrasto: não era para sair do Editar.
+  const noArrasto = tela === 'editar' && (gesto?.ativo || Date.now() - cancelado < 900);
   gesto?.cancelar();
+  if (noArrasto && destino !== 'editar' && destino !== 'catalogo') { cancelado = 0; return false; }
   if (destino !== 'editar' && destino !== 'catalogo') { sel = null; folha = false; desfazer = []; }
   if (destino !== 'catalogo') trocando = null;
   tela = destino || 'grade';
@@ -52,6 +56,7 @@ export function desenhar(container, app) {
     grade = null;
     document.getElementById('ferramentas').replaceChildren();
     document.body.classList.add('editando');
+    document.body.classList.remove('na-grade');
     document.body.style.setProperty('--abas-altura', '0px');
     desenharCatalogo(container, app);
     return;
@@ -63,6 +68,8 @@ export function desenhar(container, app) {
   if (!quadros.some((q) => q.id === sel)) sel = null;
   const editando = tela === 'editar';
   const antes = medir();
+  document.body.classList.toggle('editando', editando);
+  document.body.classList.toggle('na-grade', editando); // antes de medir: no Editar a grade é mais estreita
   const d = juntarDados(app.estado);
 
   grade = el('div', { class: `q-grade${editando ? ' editar' : ''}` });
@@ -83,7 +90,6 @@ export function desenhar(container, app) {
   ].filter(Boolean));
   const pe = document.getElementById('ferramentas');
   pe.replaceChildren(...(editando ? [barraDeBaixo(painel, app)] : []));
-  document.body.classList.toggle('editando', editando);
   if (editando) document.body.style.setProperty('--abas-altura', `${pe.offsetHeight}px`); else document.body.style.removeProperty('--abas-altura');
   if (editando) ligarGestos(app, larg); else ligarSegurar(app);
   animar(antes);
@@ -438,7 +444,7 @@ function ligarGestos(app, larg) {
     if (fim.atual !== fim.base) mudarAba(app, () => fim.atual);
     redesenhar(app);
   });
-  g.addEventListener('pointercancel', (ev) => { if (gesto && ev.pointerId === gesto.ponteiro) cancelar(); });
+  g.addEventListener('pointercancel', (ev) => { if (gesto && ev.pointerId === gesto.ponteiro) { if (gesto.ativo) cancelado = Date.now(); cancelar(); } });
   // Com o quadro no dedo, a página não rola junto.
   g.addEventListener('touchmove', (ev) => { if (gesto?.ativo) ev.preventDefault(); }, { passive: false });
   g.addEventListener('contextmenu', (ev) => ev.preventDefault());

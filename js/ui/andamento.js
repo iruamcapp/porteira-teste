@@ -12,6 +12,15 @@ import { editorLuz, resumoDeHoje } from './luz.js';
 import { copiarPrograma } from '../luz.js';
 
 let tela = null; // 'lote' | 'iniciar' | 'mortes' | 'peso' | 'finalizar' | 'luz' | 'carregar'
+/** Mortes e pesos digitados e ainda não salvos. Sair da tela sem querer não perde. */
+let digitado = { lote: null, mortes: {}, peso: {} };
+const digitadoDe = (aberto) => { if (digitado.lote !== aberto.dataAlojamento) digitado = { lote: aberto.dataAlojamento, mortes: {}, peso: {} }; return digitado; };
+/** Aviso para quem saiu da tela `lugar` sem tocar em Salvar. */
+export function semSalvar(lugar) {
+  if (lugar === 'lotes:and-mortes' && Object.keys(digitado.mortes).length) return 'Faltou salvar as mortes. O que você digitou está guardado na tela Mortalidade.';
+  if (lugar === 'lotes:and-peso' && Object.keys(digitado.peso).length) return 'Faltou salvar o peso. O que você digitou está guardado na tela Peso.';
+  return null;
+}
 let rascunhoLuz = null; // programa de luz do lote sendo editado, ainda não salvo
 export const telaAndamento = () => tela;
 export const fecharTelaAndamento = () => { tela = null; rascunhoLuz = null; };
@@ -261,7 +270,13 @@ function desenharPeso(container, app, topo) {
   const { aberto } = app.estado;
   const s = A.situacaoAberto(aberto, hojeISO());
   const campos = A.SEMANAS.map((semana) => [semana, campoPeso(`p-${semana}`, aberto.pesagens?.[semana]?.g)]);
+  const guardado = digitadoDe(aberto).peso;
+  for (const [semana, c] of campos) {
+    if (guardado[semana] != null) c.entrada.value = guardado[semana];
+    c.entrada.addEventListener('input', () => { guardado[semana] = c.entrada.value; });
+  }
   container.replaceChildren(topo('Peso médio'),
+    Object.keys(guardado).length ? el('p', { class: 'aviso-silo', role: 'status' }, 'Tem peso digitado que ainda não foi salvo.') : '',
     el('p', { class: 'dica' }, 'Peso médio de uma ave, em kg. Semana sem peso fica pendente. O peso final vem do acerto.'),
     el('ul', { class: 'dias' }, campos.map(([semana, c]) => {
       const ideal = pesoIdeal(aberto.linhagem, aberto.sexo, semana);
@@ -276,6 +291,7 @@ function desenharPeso(container, app, topo) {
         const valores = Object.fromEntries(campos.filter(([, c]) => !c.entrada.disabled).map(([w, c]) => [w, c.gramas()]));
         if (!confirmarPesos(valores, aberto)) return;
         app.alterar((e) => A.registrarPesos(e, valores, hojeISO()), false);
+        digitado.peso = {};
         app.avisar('Peso salvo.');
         voltarAoLote(app)();
       },
@@ -387,23 +403,33 @@ function desenharInicio(container, app, topo) {
 function desenharMortes(container, app, topo) {
   const { aberto } = app.estado;
   const s = A.situacaoAberto(aberto, hojeISO());
-  const mudados = {};
+  const mudados = digitadoDe(aberto).mortes;
   const linhas = [...s.dias].reverse().map((d) => {
     const jaSomado = d.data === aberto.antesAte;
     const entrada = el('input', {
       type: 'text', id: `m-${d.data}`, inputmode: 'numeric', autocomplete: 'off', placeholder: jaSomado ? 'a mais' : 'pendente',
-      value: d.mortes == null ? '' : String(d.mortes),
+      value: mudados[d.data] ?? (d.mortes == null ? '' : String(d.mortes)),
       oninput: (e) => { e.target.value = e.target.value.replace(/\D/g, ''); mudados[d.data] = e.target.value; },
     });
     return el('li', {}, el('label', { for: entrada.id }, `Dia ${d.dia}`, el('span', { class: 'opcional' }, ` ${dataBR(d.data).slice(0, 5)}`),
       jaSomado ? el('span', { class: 'opcional bloco' }, 'só as que não entraram no total') : null), entrada);
   });
+  const salvar = () => {
+    const c = A.conferirMortes(aberto, mudados);
+    if (c.demais) { app.avisar('São mais mortes do que aves no lote. Confira os números.'); return; }
+    if (c.dias.length && !confirmar(`${c.dias.map((d) => `${dataBR(d.data).slice(0, 5)}: ${formatar(d.mortes, 0)} mortes num dia é muito.`).join('\n')}\n\nSalvar assim mesmo?`)) return;
+    app.alterar((e) => A.registrarMortes(e, mudados), false);
+    digitado.mortes = {};
+    app.avisar('Mortalidade salva.');
+    voltarAoLote(app)();
+  };
   container.replaceChildren(topo('Mortalidade'),
+    Object.keys(mudados).length ? el('p', { class: 'aviso-silo', role: 'status' }, 'Tem mortes digitadas que ainda não foram salvas.') : '',
     el('p', { class: 'dica' }, 'Anote um dia ou vários. Dia em branco fica pendente e dá para preencher depois. Sem mortes, digite 0.'),
     aberto.mortesAntes != null ? el('p', { class: 'dica' }, `Total anotado até ${dataBR(aberto.antesAte)}: ${formatar(aberto.mortesAntes, 0)}.`) : '',
     el('ul', { class: 'dias' }, linhas),
     el('div', { class: 'salvar-fixo' }, el('button', {
       type: 'button', class: 'primario largo',
-      onclick: () => { app.alterar((e) => A.registrarMortes(e, mudados), false); app.avisar('Mortalidade salva.'); voltarAoLote(app)(); },
+      onclick: salvar,
     }, 'Salvar')));
 }

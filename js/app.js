@@ -10,6 +10,7 @@ import * as abaEstatisticas from './ui/estatisticas.js';
 import * as abaCalculadora from './ui/calculadora.js';
 import * as abaConfiguracoes from './ui/configuracoes.js';
 import { restaurarImportacao } from './ui/importacao.js';
+import { semSalvar } from './ui/andamento.js';
 import { aplicarTema } from './ui/tema.js';
 import { TESTE } from './versao.js';
 
@@ -31,8 +32,10 @@ let estado = inicio.estado;
 let podeGravar = inicio.podeGravar;
 const falha = document.getElementById('falha');
 function mostrarFalha(mensagem) { falha.textContent = mensagem; falha.hidden = !mensagem; document.documentElement.style.setProperty('--falha-altura', `${falha.offsetHeight}px`); }
+let naoSalvou = false;
 function gravar() {
   const ok = podeGravar && salvar(storage, estado);
+  naoSalvou = !ok;
   mostrarFalha(ok ? '' : 'ATENÇÃO: não consegui salvar no celular. Libere espaço e mande uma cópia agora, em Ajustes.');
 }
 if (inicio.problema) {
@@ -63,6 +66,7 @@ const app = {
     if (redesenhar) desenhar();
   },
   avisar(mensagem) {
+    if (naoSalvou && /salv[ao]|registrada/i.test(mensagem)) mensagem = 'Não ficou salvo. Veja o aviso vermelho.';
     aviso.textContent = mensagem;
     aviso.classList.add('visivel');
     clearTimeout(timerAviso);
@@ -94,7 +98,7 @@ const app = {
     const noPainel = (l) => l === 'painel:grade' || l === 'painel:editar';
     if (noPainel(antes) && noPainel(lugarNaTela)) return; // entrar e sair do Editar não troca de tela
     window.scrollTo(0, 0);
-    if (antes !== lugarNaTela) deslizar();
+    if (antes !== lugarNaTela) { deslizar(); const falta = semSalvar(antes); if (falta) app.avisar(falta); }
   },
 };
 

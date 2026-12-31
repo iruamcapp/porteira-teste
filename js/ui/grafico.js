@@ -62,7 +62,7 @@ export function criarGrafico(alvo, gsap, { A = 210 } = {}) {
   const grade = no('g', { class: 'grade' }), gBarras = no('g'), gLinha = no('g', { opacity: 0 });
   const caminho = no('path', { class: 'linha-serie' });
   gLinha.append(caminho);
-  const media = no('line', { class: 'media', opacity: 0 });
+  const media = no('path', { class: 'media', opacity: 0 });
   const gRotulos = no('g'), gAlvos = no('g');
   const bolha = no('g', { class: 'bolha', opacity: 0 });
   const bolhaFundo = no('rect', { rx: 6, height: 22 }), bolhaTexto = no('text', { 'text-anchor': 'middle' });
@@ -81,7 +81,6 @@ export function criarGrafico(alvo, gsap, { A = 210 } = {}) {
     L = Math.max(Math.max(340, disponivel), esq + pts.length * MIN_POR_ITEM);
     svg.setAttribute('viewBox', `0 0 ${L} ${A}`);
     svg.style.width = disponivel < 340 && L === 340 ? '100%' : `${L}px`;
-    media.setAttribute('x1', esq); media.setAttribute('x2', L);
     grade.querySelectorAll('line').forEach((n) => n.setAttribute('x2', L));
   }
   // Ao virar o celular ou mudar o tamanho da janela, o gráfico se redesenha no novo tamanho.
@@ -109,15 +108,22 @@ export function criarGrafico(alvo, gsap, { A = 210 } = {}) {
       m.ponto.setAttribute('cx', cx); m.ponto.setAttribute('cy', y);
       d += `${i ? 'L' : 'M'}${cx} ${y}`;
       m.topo = forma === 'linha' ? y - 6 : y;
-      m.valor.setAttribute('x', cx); m.valor.setAttribute('y', m.topo - 5);
-      m.palavra.setAttribute('x', cx); m.palavra.setAttribute('y', m.topo - 17);
+      // Perto da beira o texto encosta para dentro, em vez de sair cortado.
+      const dentro = (n, letra) => { const meia = (n.textContent.length * letra) / 2; return Math.max(meia, Math.min(L - meia, cx)); };
+      m.valor.setAttribute('x', dentro(m.valor, 6.8)); m.valor.setAttribute('y', m.topo - 5);
+      m.palavra.setAttribute('x', dentro(m.palavra, 5.8)); m.palavra.setAttribute('y', m.topo - 17);
       m.rot.setAttribute('x', cx);
       m.alvo.setAttribute('x', esq + i * w); m.alvo.setAttribute('width', w);
       m.cx = cx;
     });
     caminho.setAttribute('d', d);
     const ym = yDe(escala.media);
-    media.setAttribute('y1', ym); media.setAttribute('y2', ym);
+    // A linha da média para antes de cada número e continua depois: nunca risca um texto.
+    const vaos = marcas.filter((m) => m.valor.textContent && ym > m.topo - 29 && ym < m.topo - 1)
+      .map((m) => { const w = Math.max(m.valor.textContent.length * 6.6, m.palavra.textContent.length * 5.6) / 2 + 3; return [m.cx - w, m.cx + w]; }).sort((a, b) => a[0] - b[0]);
+    let x = esq, traco = '';
+    for (const [a, b] of vaos) { if (a > x) traco += `M${x} ${ym}H${a}`; x = Math.max(x, b); }
+    media.setAttribute('d', x < L ? `${traco}M${x} ${ym}H${L}` : traco || `M${esq} ${ym}`);
     svg.querySelectorAll('.grade [data-v]').forEach((n) => {
       const y = yDe(Number(n.dataset.v));
       if (n.tagName === 'line') { n.setAttribute('y1', y); n.setAttribute('y2', y); } else n.setAttribute('y', y + 3);

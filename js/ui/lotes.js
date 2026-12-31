@@ -256,7 +256,7 @@ export function desenhar(container, app, opcoes = {}) {
       el('summary', {},
         el('div', { class: 'num' }, l.numero ?? '?', el('small', {}, nomeAviario(l.aviarioId))),
         el('div', { class: 'meio' },
-          el('span', {}, l.dataCarregamento ? `Carregado em ${dataBR(l.dataCarregamento)}` : `Finalizado em ${diaLocal(l.lancadoEm)}`),
+          el('span', {}, l.dataCarregamento ? `Carregado ${dataBR(l.dataCarregamento)}` : `Finalizado ${diaLocal(l.lancadoEm)}`),
           el('b', {}, semValor ? 'Falta o valor recebido' : reaisCurto(l.valorRecebido))),
         el('div', { class: 'dir' },
           el('b', {}, formatar(i.iep, 0)),

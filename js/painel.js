@@ -20,7 +20,7 @@ export const TIPOS = {
   evol: { nome: 'Evolução dos lotes', texto: 'Valor e IEP, lote a lote', grupo: 'Financeiro', min: [1, 1], ini: [4, 2] },
   porAve: { nome: 'R$ por ave', texto: 'Cada lote, com o melhor e o pior', grupo: 'Financeiro', min: [1, 1], ini: [4, 2] },
   porKg: { nome: 'R$ por kg entregue', texto: 'Valor do acerto pelo peso das aves', grupo: 'Financeiro', min: [1, 1], ini: [4, 1] },
-  ultimo: { nome: 'Último e melhor lote', texto: 'IEP, conversão e peso', grupo: 'Resultados', min: [2, 1], ini: [4, 2] },
+  ultimo: { nome: 'Último e melhor IEP', texto: 'IEP, conversão e peso', grupo: 'Resultados', min: [2, 1], ini: [4, 2] },
   lancar: { nome: 'Lançar rápido', texto: 'Mortes, peso, ração e silos', grupo: 'Dia a dia', min: [1, 1], ini: [4, 1] },
   notas: { nome: 'Tarefas e notas', texto: 'O que falta fazer', grupo: 'Dia a dia', min: [1, 1], ini: [2, 2] },
   backup: { nome: 'Backup', texto: 'Há quantos dias mandou a cópia', grupo: 'Dia a dia', min: [1, 1], ini: [2, 1] },

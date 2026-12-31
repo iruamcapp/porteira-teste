@@ -193,12 +193,12 @@ export async function desenhar(container, app, opcoes = {}) {
       el('thead', {}, el('tr', {}, ['Ano', 'Lotes', 'Média/lote', 'Total', 'IEP', 'Conv.', 'Mort.'].map((t) => el('th', { scope: 'col' }, t)))),
       el('tbody', {}, anos.map((a) => el('tr', {},
         el('td', {}, String(a.ano), a.emAndamento ? el('span', { class: 'and' }, 'em andamento') : null),
-        el('td', {}, String(a.n)),
-        el('td', {}, traco(a.mediaRecebido, (v) => `R$ ${formatar(v, 0)}`)),
-        el('td', {}, traco(a.totalRecebido || null, (v) => `R$ ${formatar(v, 0)}`)),
-        el('td', {}, traco(a.iepMedio, (v) => formatar(v, 0))),
-        el('td', {}, traco(a.caMedia, (v) => formatar(v, 3))),
-        el('td', {}, traco(a.mortalidadeMedia, (v) => `${formatar(v, 1)} %`)))))));
+        el('td', { 'data-r': 'Lotes' }, String(a.n)),
+        el('td', { 'data-r': 'Média por lote' }, traco(a.mediaRecebido, (v) => `R$ ${formatar(v, 0)}`)),
+        el('td', { 'data-r': 'Total' }, traco(a.totalRecebido || null, (v) => `R$ ${formatar(v, 0)}`)),
+        el('td', { 'data-r': 'IEP' }, traco(a.iepMedio, (v) => formatar(v, 0))),
+        el('td', { 'data-r': 'Conversão' }, traco(a.caMedia, (v) => formatar(v, 3))),
+        el('td', { 'data-r': 'Mortalidade' }, traco(a.mortalidadeMedia, (v) => `${formatar(v, 1)} %`)))))));
   }
 
   function desenharRanking(lotes) {
@@ -265,4 +265,6 @@ export async function desenhar(container, app, opcoes = {}) {
   }
 
   atualizar(true);
+  // Veio de um quadro: já mostra o gráfico dele.
+  if (opcoes.medida && partes) partes.grafLotes.closest('.card').scrollIntoView({ block: 'start' });
 }
