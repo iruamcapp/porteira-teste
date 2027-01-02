@@ -6,6 +6,7 @@ const K = 44; // pontos por metro: os três silos na mesma escala
 const PADRAO = alturaMaxima(MODELOS[6]);
 const PERNA = 44, TOPO = 24, LADO = 34;
 const PASSO = 0.05;
+const DEDO = 28; // raio de toque da bolinha, em px da tela (56 px de ponta a ponta)
 let contador = 0;
 
 /** Altura (m) do desenho para mostrar estes silos lado a lado na mesma escala. */
@@ -81,25 +82,43 @@ export function editorNivel(silo, valor, aoMudar, { antes = null, vazio = true, 
     aoMudar();
   }
 
-  let arrastando = null;
-  const ponto = (ev) => {
+  // Só a bolinha azul mexe no nível. Tocar no silo ou do lado não muda nada, e ali a página rola normalmente.
+  let arrastando = null; // { sinal, dy }: dy guarda onde o dedo pegou na bolinha, para ela não pular
+  const bolinha = (ev) => {
+    let achada = null;
+    for (const c of palco.querySelectorAll('.pega')) {
+      const r = c.getBoundingClientRect();
+      const dy = ev.clientY - (r.top + r.height / 2);
+      const d = Math.hypot(ev.clientX - (r.left + r.width / 2), dy);
+      if (d <= Math.max(DEDO, r.width / 2) && (!achada || d < achada.d)) achada = { d, dy, sinal: Number(c.closest('[data-lado]').dataset.lado) };
+    }
+    return achada;
+  };
+  const alturaDe = (clientY) => {
     const s = palco.querySelector('svg');
     const p = s.createSVGPoint();
-    p.x = ev.clientX;
-    p.y = ev.clientY;
-    return { p: p.matrixTransform(s.getScreenCTM().inverse()), meio: s.viewBox.baseVal.width / 2 };
+    p.y = clientY;
+    return (CHAO - PERNA - p.matrixTransform(s.getScreenCTM().inverse()).y) / K;
   };
-  const altura = (y) => (CHAO - PERNA - y) / K;
   palco.addEventListener('pointerdown', (ev) => {
-    const { p, meio } = ponto(ev);
-    arrastando = p.x < meio ? -1 : 1;
+    if (arrastando || ev.button) return;
+    const b = bolinha(ev);
+    if (!b) return;
+    arrastando = { ...b, ponteiro: ev.pointerId, y0: ev.clientY };
     palco.setPointerCapture(ev.pointerId);
-    mudar(arrastando, altura(p.y));
-    ev.preventDefault();
+    if (ev.pointerType === 'mouse') ev.preventDefault();
   });
-  palco.addEventListener('pointermove', (ev) => { if (arrastando) mudar(arrastando, altura(ponto(ev).p.y)); });
-  palco.addEventListener('pointerup', () => { arrastando = null; });
-  palco.addEventListener('pointercancel', () => { arrastando = null; });
+  // Com o dedo na bolinha a página não rola; fora dela, rola.
+  palco.addEventListener('touchstart', (ev) => { if (arrastando) ev.preventDefault(); }, { passive: false });
+  palco.addEventListener('pointermove', (ev) => {
+    if (!arrastando || ev.pointerId !== arrastando.ponteiro) return;
+    if (!arrastando.andou && Math.abs(ev.clientY - arrastando.y0) < 4) return; // só encostar não muda
+    arrastando.andou = true;
+    mudar(arrastando.sinal, alturaDe(ev.clientY - arrastando.dy));
+  });
+  const soltar = (ev) => { if (ev.pointerId === arrastando?.ponteiro) arrastando = null; };
+  palco.addEventListener('pointerup', soltar);
+  palco.addEventListener('pointercancel', soltar);
   palco.addEventListener('keydown', (ev) => {
     const sinal = Number(ev.target.closest('[data-lado]')?.dataset.lado);
     const d = { ArrowUp: PASSO, ArrowRight: PASSO, ArrowDown: -PASSO, ArrowLeft: -PASSO }[ev.key];

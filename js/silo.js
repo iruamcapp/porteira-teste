@@ -55,6 +55,18 @@ export function volume(m, h1, h2 = h1) {
   return total;
 }
 
+const CAIMENTO = Math.tan(Math.PI / 6); // inclinação suposta do monte de ração (30 graus); ainda não conferida nos silos dele
+/** Volume (m³) da ração em monte, com a ponta no meio do silo na altura `ponta`. */
+export function volumeMonte(m, ponta, caimento = CAIMENTO) {
+  const p = Math.min(alturaMaxima(m), Math.max(0, ponta));
+  let a = 0, c = p; // altura em que o monte encosta na parede
+  for (let i = 0; i < 30; i++) { const z = (a + c) / 2; if (p - z > caimento * raioEm(m, z)) a = z; else c = z; }
+  const beira = (a + c) / 2, n = 60, dz = (p - beira) / n, base = raioEm(m, beira);
+  let total = volume(m, beira);
+  for (let i = 0; i < n; i++) total += Math.PI * Math.min(raioEm(m, beira + (i + 0.5) * dz), base * (1 - (i + 0.5) / n)) ** 2 * dz;
+  return total;
+}
+
 export const capacidade = (m) => volume(m, alturaMaxima(m));
 
 /** Altura do nível reto que dá este volume. */

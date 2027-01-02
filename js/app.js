@@ -123,8 +123,10 @@ function desenhar(opcoes) {
     document.body.style.removeProperty('--abas-altura');
   }
   conteudo.dataset.vez = String(++vez); // a aba Estatísticas confere isto depois de esperar a GSAP
+  // Presa na altura de antes até terminar, para a rolagem não pular no meio.
+  conteudo.style.minHeight = `${conteudo.offsetHeight}px`;
   conteudo.replaceChildren();
-  ABAS[abaAtual].desenhar(conteudo, app, opcoes);
+  try { ABAS[abaAtual].desenhar(conteudo, app, opcoes); } finally { conteudo.style.minHeight = ''; }
   lugarNaTela = lugarAtual();
   volta.hidden = !DENTRO_DE_MAIS.includes(abaAtual) || (abaAtual === 'silos' && lugarNaTela !== 'silos:lista');
   if (window.scrollY !== rolagem) window.scrollTo(0, rolagem);

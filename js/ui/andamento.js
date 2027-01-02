@@ -43,7 +43,7 @@ const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 function numerosGrandes(app, s, p) {
   const d = p.diasTotal;
   const lidos = R.todosLidos(p.silos);
-  const dura = !lidos ? '—' : d == null ? '90+' : d < 1 ? '<1' : String(Math.floor(d));
+  const dura = !lidos ? '—' : d == null ? '90+' : d < 1 ? '<1' : String(R.diasQueDura(new Date(), d));
   // Aves carregadas: em vez de "quantos dias dura", mostra o que sobrou.
   const terceiro = p.parado && lidos
     ? el('div', {}, el('strong', {}, toneladas(p.totalKg)), el('span', {}, 'sobrou nos silos'))
@@ -93,7 +93,7 @@ function desenharLote(container, app, topo, sair) {
   const s = A.situacaoAberto(aberto, hojeISO());
   const p = previsao(app.estado);
   const u = A.ultimoPeso(aberto);
-  const est = A.estimativas(aberto, hojeISO(), R.todosLidos(p.silos) ? p.totalKg : null);
+  const est = A.estimativas(aberto, hojeISO(), R.todosLidos(p.silos) ? p.totalKg : null, R.semLeitura(p.silos));
   const semPeso = A.pesagensPendentes(aberto, s.idade);
   const nome = aviarios.find((a) => a.id === aberto.aviarioId)?.nome ?? '';
   const irSilos = (qual) => () => app.irPara('silos', { tela: qual });
@@ -149,7 +149,7 @@ function desenharIep(container, app, topo, sair) {
   const { aberto, lotes } = app.estado;
   const s = A.situacaoAberto(aberto, hojeISO());
   const p = previsao(app.estado);
-  const est = A.estimativas(aberto, hojeISO(), R.todosLidos(p.silos) ? p.totalKg : null);
+  const est = A.estimativas(aberto, hojeISO(), R.todosLidos(p.silos) ? p.totalKg : null, R.semLeitura(p.silos));
   const medias = resumo(lotes);
   const melhor = ranking(lotes, 'iep')[0];
   const vale = (n, casas) => (n == null ? '—' : formatar(n, casas));
@@ -194,6 +194,15 @@ function desenharFinalizar(container, app, topo, { importar, lancar }) {
       s.pendentes.length ? el('button', { type: 'button', class: 'largo', onclick: ir(app, 'mortes') }, 'Preencher os dias pendentes') : null));
 }
 
+/**
+ * Põe o programa de luz no lote em andamento. O que já passou fica contado com o programa antigo; o novo vale daqui
+ * para a frente. Se o lote não tinha programa, a conta desde a última leitura é refeita: a noite não gastou ração.
+ */
+export function usarLuz(e, linhas, agora = new Date()) {
+  const silos = e.silos && e.aberto.luz?.length ? R.consolidar(e.silos, contexto(e), agora) : e.silos;
+  return A.mudarLuz(silos ? { ...e, silos: { ...silos, desfazer: null } } : e, linhas);
+}
+
 function desenharLuz(container, app, topo) {
   const { aberto, luz: modelo } = app.estado;
   rascunhoLuz ??= copiarPrograma(aberto.luz);
@@ -204,11 +213,7 @@ function desenharLuz(container, app, topo) {
       type: 'button', class: 'largo', onclick: () => { rascunhoLuz = copiarPrograma(modelo); redesenhar(); },
     }, 'Copiar o modelo de Ajustes') : null,
     editorLuz(rascunhoLuz, aberto.luz, redesenhar, (linhas) => {
-      app.alterar((e) => {
-        // O que já passou fica contado com o programa antigo; o novo vale daqui para a frente.
-        const silos = e.silos ? R.consolidar(e.silos, contexto(e), new Date()) : null;
-        return A.mudarLuz(silos ? { ...e, silos: { ...silos, desfazer: null } } : e, linhas);
-      }, false);
+      app.alterar((e) => usarLuz(e, linhas), false);
       rascunhoLuz = null;
       app.avisar('Programa de luz salvo.');
       voltarAoLote(app)();

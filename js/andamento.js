@@ -129,13 +129,13 @@ export const entreguesKg = (aberto) => (aberto.racaoAntes ?? 0) + somaKg((aberto
 
 /**
  * Conversão e IEP estimados. Só a partir do dia 21, com peso anotado e os silos lidos.
- * `sobraKg`: o que os silos têm agora (null = ainda não foram lidos). Sem nenhum fator de ajuste.
+ * `sobraKg`: o que os silos têm agora (null = falta ler algum; `semLer` diz quais). Sem nenhum fator de ajuste.
  */
-export function estimativas(aberto, hojeISO, sobraKg) {
+export function estimativas(aberto, hojeISO, sobraKg, semLer = []) {
   const s = situacaoAberto(aberto, hojeISO);
   const falta = (motivo) => ({ ca: null, iep: null, motivo });
   if (s.dia < 21) return falta('Conversão a partir do dia 21');
-  if (sobraKg == null) return falta('Leia os três silos para ver a conversão');
+  if (sobraKg == null) return falta(semLer.length === 1 ? `Falta ler o ${semLer[0]}. Se está vazio, marque vazio` : 'Leia todos os silos para ver a conversão. Os vazios também');
   const g = pesoHoje(aberto, s.idade);
   const u = ultimoPeso(aberto);
   if (!g) return falta('Anote um peso para ver a conversão');

@@ -9,8 +9,9 @@ import { TESTE } from '../versao.js';
 
 const LINHA = 84, VAO = 8, PASSO_Y = LINHA + VAO;
 const CURVA = 'cubic-bezier(.2, .8, .2, 1)';
+const BEIRA = 44; // px da beira em que a página rola sozinha no arrasto
 const SEGURAR = 500; // ms para entrar no Editar segurando um quadro
-const PEGAR = 220; // ms para pegar um quadro com o dedo, já no Editar (antes disso, o dedo rola a tela)
+const PEGAR = 200; // ms para pegar um quadro com o dedo, já no Editar (antes disso, o dedo rola a tela)
 const ALCAS = [['c', 'de cima'], ['b', 'de baixo'], ['e', 'esquerda'], ['d', 'direita'], ['ce', ''], ['cd', ''], ['be', ''], ['bd', '']];
 
 let tela = 'grade'; // 'grade' | 'editar' | 'catalogo'
@@ -32,6 +33,7 @@ const LARGO = '(min-width: 1700px)';
 const cabe = (q) => Boolean(window.matchMedia?.(q).matches);
 const colunasDaTela = () => (!cabe(PC) ? P.COLUNAS : cabe(LARGO) ? 12 : 8);
 let larguraDesenhada = 0;
+let alturaPe = 0; // maior altura das ferramentas nesta edição: se ela encolhesse, a página pularia
 let C = P.COLUNAS; // colunas do desenho atual
 
 const vibrar = (ms) => { if (navigator.userActivation?.hasBeenActive ?? true) navigator.vibrate?.(ms); };
@@ -61,13 +63,23 @@ export function desenhar(container, app) {
     desenharCatalogo(container, app);
     return;
   }
-  const painel = P.painelDe(app.estado);
+  let painel = P.painelDe(app.estado);
   aba = Math.min(aba, painel.abas.length - 1);
   C = colunasDaTela();
-  const quadros = P.quadrosDe(painel.abas[aba], C);
-  if (!quadros.some((q) => q.id === sel)) sel = null;
   const editando = tela === 'editar';
+  let quadros = P.quadrosDe(painel.abas[aba], C);
+  // No Editar os quadros ficam sempre juntos, sem buracos (arranjo antigo é arrumado ao abrir).
+  if (editando && !P.arrumado(quadros, C)) {
+    quadros = P.arrumar(quadros, C);
+    painel = P.mudarQuadros(painel, aba, () => quadros, C);
+    app.alterar((e) => ({ ...e, painel }), false);
+  }
+  if (!quadros.some((q) => q.id === sel)) sel = null;
   const antes = medir();
+  // Enquanto troca o miolo, a página guarda a altura: sem isso ela encolhe por um instante e a rolagem pula.
+  const rolagem = window.scrollY;
+  const presa = container.style.minHeight;
+  if (!presa) container.style.minHeight = `${container.offsetHeight}px`;
   document.body.classList.toggle('editando', editando);
   document.body.classList.toggle('na-grade', editando); // antes de medir: no Editar a grade é mais estreita
   const d = juntarDados(app.estado);
@@ -79,7 +91,7 @@ export function desenhar(container, app) {
 
   larguraDesenhada = medida.clientWidth;
   const nos = quadros.map((q) => montarQuadro(q, d, app, larg, editando));
-  grade.append(...(editando ? casinhas(P.linhasDe(quadros) + 2, app) : []), ...nos);
+  grade.append(...(editando ? casinhas(P.linhasDe(quadros) + 1, app) : []), ...nos);
   medida.replaceChildren(...[
     editando ? barraDeCima(app) : cabecalho(app, d),
     abas(painel, app, editando),
@@ -90,7 +102,10 @@ export function desenhar(container, app) {
   ].filter(Boolean));
   const pe = document.getElementById('ferramentas');
   pe.replaceChildren(...(editando ? [barraDeBaixo(painel, app)] : []));
-  if (editando) document.body.style.setProperty('--abas-altura', `${pe.offsetHeight}px`); else document.body.style.removeProperty('--abas-altura');
+  alturaPe = editando ? Math.max(alturaPe, pe.offsetHeight) : 0;
+  if (editando) document.body.style.setProperty('--abas-altura', `${alturaPe}px`); else document.body.style.removeProperty('--abas-altura');
+  if (!presa) container.style.minHeight = '';
+  if (window.scrollY !== rolagem) window.scrollTo(0, rolagem);
   if (editando) ligarGestos(app, larg); else ligarSegurar(app);
   animar(antes);
   if (mostrar) {
@@ -203,7 +218,7 @@ function barraDeBaixo(painel, app) {
   }
   const tipo = P.TIPOS[q.k];
   const tamanho = (nome, foco, dw, dh) => {
-    const [novo] = P.mudarTamanho([q], q.id, dw, dh, C);
+    const [novo] = P.mudarTamanho([{ ...q, x: 0, y: 0 }], q.id, dw, dh, C);
     return el('button', {
       type: 'button', 'aria-label': nome, 'data-foco': foco, disabled: novo.w === q.w && novo.h === q.h,
       onclick: () => { mudarAba(app, (l) => P.mudarTamanho(l, q.id, dw, dh, C)); redesenhar(app); },
@@ -219,8 +234,8 @@ function barraDeBaixo(painel, app) {
       el('span', {}, 'Altura'), tamanho('Diminuir a altura', 'a-', 0, -1), tamanho('Aumentar a altura', 'a+', 0, 1)),
     el('div', { class: 'fila-4' },
       el('button', { type: 'button', onclick: () => abrirCatalogo(app, q.id) }, 'Trocar'),
-      el('button', { type: 'button', onclick: () => { const id = novoId(); mudarAba(app, (l) => P.duplicar(l, q.id, id)); sel = id; mostrar = id; redesenhar(app); } }, 'Duplicar'),
-      el('button', { type: 'button', class: 'perigo', onclick: () => { mudarAba(app, (l) => P.tirar(l, q.id)); sel = null; redesenhar(app); app.avisar(`${tipo.nome} saiu. Dá para desfazer.`); } }, 'Tirar'),
+      el('button', { type: 'button', onclick: () => { const id = novoId(); mudarAba(app, (l) => P.duplicar(l, q.id, id, C)); sel = id; mostrar = id; redesenhar(app); } }, 'Duplicar'),
+      el('button', { type: 'button', class: 'perigo', onclick: () => { mudarAba(app, (l) => P.tirar(l, q.id, C)); sel = null; redesenhar(app); app.avisar(`${tipo.nome} saiu. Dá para desfazer.`); } }, 'Tirar'),
       botaoDesfazer()));
 }
 
@@ -260,7 +275,7 @@ function montarQuadro(q, d, app, larg, editando) {
       if (!editando || !passo) return;
       e.preventDefault();
       sel = q.id;
-      mudarAba(app, (l) => P.mover(l, q.id, q.x + passo[0], q.y + passo[1], C));
+      mudarAba(app, (l) => P.passo(l, q.id, passo[0], passo[1], C));
       redesenhar(app);
     },
   });
@@ -274,18 +289,18 @@ function montarQuadro(q, d, app, larg, editando) {
 const nosDaGrade = () => (grade?.isConnected ? [...grade.querySelectorAll('.quadro')] : []);
 const medir = () => new Map(nosDaGrade().map((n) => [n.dataset.id, n.getBoundingClientRect()]));
 
-/** Cada quadro desliza do lugar e tamanho de antes para o novo. `menos`: o que está no dedo. */
+/** Cada quadro desliza do lugar de antes para o novo (sem esticar o desenho). `menos`: o que está no dedo. */
 function animar(antes, menos) {
   if (reduz() || !antes.size) return;
-  for (const n of nosDaGrade()) {
-    if (n.dataset.id === menos || !n.animate) continue;
-    const a = antes.get(n.dataset.id);
-    if (!a) continue;
-    n.getAnimations().forEach((x) => x.cancel());
-    const b = n.getBoundingClientRect();
-    if (Math.abs(a.left - b.left) + Math.abs(a.top - b.top) + Math.abs(a.width - b.width) + Math.abs(a.height - b.height) < 1) continue;
-    n.animate([{ transformOrigin: '0 0', transform: `translate(${a.left - b.left}px, ${a.top - b.top}px) scale(${a.width / b.width}, ${a.height / b.height})` }, { transformOrigin: '0 0', transform: 'none' }], { duration: 250, easing: CURVA });
-  }
+  const nos = nosDaGrade().filter((n) => n.dataset.id !== menos && n.animate && antes.has(n.dataset.id));
+  for (const n of nos) n.getAnimations().forEach((x) => x.cancel());
+  const depois = nos.map((n) => n.getBoundingClientRect());
+  nos.forEach((n, i) => {
+    const a = antes.get(n.dataset.id), b = depois[i];
+    const dx = a.left - b.left, dy = a.top - b.top;
+    if (Math.abs(dx) + Math.abs(dy) < 1) return;
+    n.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 220, easing: CURVA });
+  });
 }
 
 // ---------- Entrar e sair ----------
@@ -300,7 +315,7 @@ function sairDoEditar(app) {
 
 /** Fora do Editar: segurar o dedo num quadro abre o Editar com ele escolhido. */
 function ligarSegurar(app) {
-  let espera = null, x0 = 0, y0 = 0;
+  let espera = null, x0 = 0, y0 = 0, pegou = false;
   const parar = () => { clearTimeout(espera); espera = null; };
   const g = grade;
   g.addEventListener('pointerdown', (ev) => {
@@ -312,18 +327,27 @@ function ligarSegurar(app) {
       if (!g.isConnected) return;
       ignorarToque = Date.now() + 700;
       vibrar(15);
-      entrarNoEditar(app, no.dataset.id);
+      pegou = ev.pointerType === 'touch';
+      const { id } = no.dataset;
+      const topo = no.getBoundingClientRect().top;
+      entrarNoEditar(app, id);
+      const novo = grade.querySelector(`[data-id="${CSS.escape(id)}"]`);
+      if (!novo) return;
+      window.scrollBy(0, novo.getBoundingClientRect().top - topo); // o quadro continua embaixo do dedo
+      novo.dispatchEvent(new CustomEvent('continuar', { bubbles: true, detail: { ponteiro: ev.pointerId, x: x0, y: y0 } }));
     }, SEGURAR);
   });
   g.addEventListener('pointermove', (ev) => { if (espera && Math.hypot(ev.clientX - x0, ev.clientY - y0) > 8) parar(); });
   for (const t of ['pointerup', 'pointercancel', 'pointerleave']) g.addEventListener(t, parar);
+  // O dedo que abriu o Editar segue arrastando o quadro: a página não pode rolar com ele.
+  g.addEventListener('touchmove', (ev) => { if (pegou) ev.preventDefault(); }, { passive: false });
   g.addEventListener('contextmenu', (ev) => { if (ev.target.closest('.quadro') && !ev.target.closest('a')) ev.preventDefault(); });
 }
 
 // ---------- Arrastar e redimensionar ----------
 /**
- * A conta parte sempre de como estava ao começar o gesto: passar por cima de um quadro não bagunça nada,
- * só vale o lugar onde soltar. Durante o gesto os nós da grade são os mesmos; só mudam de lugar.
+ * O quadro segue o dedo e os outros abrem espaço, sempre sem buracos. A conta parte de como estava ao começar o gesto:
+ * passar por cima de um quadro não bagunça nada. Durante o gesto os nós da grade são os mesmos; só mudam de lugar.
  */
 function ligarGestos(app, larg) {
   const g = grade;
@@ -346,22 +370,41 @@ function ligarGestos(app, larg) {
     else gesto.livre = true;
   });
 
+  // Segurou o quadro fora do Editar: o mesmo dedo já sai arrastando, sem soltar e pegar de novo.
+  g.addEventListener('continuar', (ev) => {
+    const no = ev.target, { ponteiro, x, y } = ev.detail, base = quadrosAgora(), r = no.getBoundingClientRect();
+    if (gesto) return;
+    const dentro = (v, max) => Math.min(max - 12, Math.max(12, v));
+    gesto = { id: no.dataset.id, modo: null, base, q: base.find((a) => a.id === no.dataset.id), no, atual: base, ativo: false, x0: x, y0: y, x, y, rol0: window.scrollY, dx: dentro(x - r.left, r.width), dy: dentro(y - r.top, r.height), ponteiro, cancelar };
+    comecar();
+    if (!g.hasPointerCapture(ponteiro)) { cancelar(); }
+  });
+
   function comecar() {
     if (!gesto || gesto.ativo) return;
     gesto.ativo = true;
     try { g.setPointerCapture(gesto.ponteiro); } catch { /* o dedo já saiu */ }
+    gesto.no.getAnimations?.().forEach((x) => x.cancel());
     gesto.no.classList.add('no-dedo');
+    g.classList.add('mexendo');
     if (!gesto.modo && gesto.espera) vibrar(10);
-    gesto.rolagem = setInterval(rolarNaBeira, 16);
+    gesto.quadroDaTela = requestAnimationFrame(rolarNaBeira);
   }
 
+  /** A página só rola sozinha com o dedo perto da beira, e só depois de ele ter ido para aquele lado. Mais perto, mais rápido. */
   function rolarNaBeira() {
-    const cima = document.querySelector('.q-topo')?.getBoundingClientRect().bottom ?? 0;
-    const baixo = document.querySelector('.q-ferramentas')?.getBoundingClientRect().top ?? window.innerHeight;
-    const v = gesto.y < cima + 36 ? -8 : gesto.y > baixo - 36 ? 8 : 0;
-    if (!v || !gesto.andou) return;
+    if (!gesto) return;
+    gesto.quadroDaTela = requestAnimationFrame(rolarNaBeira);
+    if (!gesto.andou) return;
+    const cima = (document.querySelector('.q-topo')?.getBoundingClientRect().bottom ?? 0) + BEIRA;
+    const pe = document.querySelector('.q-ferramentas')?.getBoundingClientRect();
+    const baixo = (pe && pe.top > 0 ? pe.top : window.innerHeight) - BEIRA; // deitado, as ferramentas ficam do lado
+    const fora = gesto.y < cima ? gesto.y - cima : gesto.y > baixo ? gesto.y - baixo : 0;
+    if (!fora) { gesto.solto = true; return; }
+    if (!gesto.solto && (gesto.y - gesto.y0) * fora < 0) return;
+    if (!gesto.solto && Math.abs(gesto.y - gesto.y0) < 16) return;
     const y = window.scrollY;
-    window.scrollBy(0, v);
+    window.scrollBy(0, Math.sign(fora) * Math.ceil(Math.min(1, Math.abs(fora) / BEIRA) * 9));
     if (window.scrollY !== y) seguir();
   }
 
@@ -373,10 +416,10 @@ function ligarGestos(app, larg) {
       const dx = Math.round((gesto.x - gesto.x0) / passoX), dy = Math.round((gesto.y - gesto.y0 + window.scrollY - gesto.rol0) / PASSO_Y);
       novo = P.redimensionar(base, id, modo, dx, dy, C);
     } else {
-      novo = P.mover(base, id, Math.round((gesto.x - gesto.dx - rg.left) / passoX), Math.round((gesto.y - gesto.dy - rg.top) / PASSO_Y), C);
+      novo = P.mover(base, id, (gesto.x - gesto.dx - rg.left) / passoX, (gesto.y - gesto.dy - rg.top) / PASSO_Y, C, gesto.atual);
     }
     const agora = novo.find((x) => x.id === id), era = gesto.atual.find((x) => x.id === id);
-    if (['x', 'y', 'w', 'h'].some((k) => agora[k] !== era[k])) {
+    if (novo !== gesto.atual && novo.some((n) => { const a = gesto.atual.find((x) => x.id === n.id); return ['x', 'y', 'w', 'h'].some((k) => n[k] !== a[k]); })) {
       const antes = medir();
       gesto.atual = novo;
       completarCasinhas(novo);
@@ -402,7 +445,7 @@ function ligarGestos(app, larg) {
     lugar(alvo, q);
   }
   function completarCasinhas(quadros) {
-    const tem = g.querySelectorAll('.casinha').length / C, quer = P.linhasDe(quadros) + 2;
+    const tem = g.querySelectorAll('.casinha').length / C, quer = P.linhasDe(quadros) + 1;
     if (quer > tem) g.prepend(...casinhas(quer, app).slice(tem * C));
   }
 
@@ -412,7 +455,8 @@ function ligarGestos(app, larg) {
     const longe = Math.hypot(gesto.x - gesto.x0, gesto.y - gesto.y0) > 6;
     if (!gesto.ativo) {
       if (!longe) return;
-      if (!gesto.livre) { largar(); return; } // está rolando a tela
+      const delado = Math.abs(gesto.x - gesto.x0) > Math.abs(gesto.y - gesto.y0); // de lado a página não rola: já é arrasto
+      if (!gesto.livre && !delado) { largar(); return; } // está rolando a tela
       comecar();
     }
     if (longe) gesto.andou = true;
@@ -423,7 +467,8 @@ function ligarGestos(app, larg) {
     if (!gesto) return null;
     const fim = gesto;
     clearTimeout(fim.espera);
-    clearInterval(fim.rolagem);
+    cancelAnimationFrame(fim.quadroDaTela);
+    g.classList.remove('mexendo');
     gesto = null;
     return fim;
   }
@@ -478,7 +523,7 @@ function desenharCatalogo(container, app) {
       type: 'button', class: 'q-opcao', disabled: !cabe || alvo?.k === k,
       onclick: () => {
         if (alvo) { mudarAba(app, (l) => P.trocar(l, alvo.id, k, aberto)); sel = alvo.id; }
-        else { const id = novoId(); mudarAba(app, (l) => P.por(l, k, id, aberto)); sel = id; mostrar = id; }
+        else { const id = novoId(); mudarAba(app, (l) => P.por(l, k, id, aberto, C)); sel = id; mostrar = id; }
         fecharCatalogo(app);
       },
     }, el('span', { class: 'previa', style: `width:${2 * larg + VAO}px` }, miolo),

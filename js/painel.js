@@ -1,6 +1,7 @@
 // Painel de quadros: abas, tipos de quadro e a grade (4 colunas no celular; 8 ou 12 no computador). Só contas, sem tela.
 // Um quadro é { id, k (tipo), x, y, w, h, silo? } em casinhas da grade. As funções devolvem uma lista nova.
-// Regra da grade: o quadro mexido fica onde a pessoa pôs; quem estiver no lugar desce; nada sobe sozinho.
+// Regra da grade: a ordem da lista manda. Cada quadro ocupa o primeiro espaço livre, de cima para baixo, e nunca sobra buraco
+// onde caberia um quadro. Mover é trocar a ordem: o quadro entra no lugar possível mais perto do dedo.
 export const COLUNAS = 4;
 const MAIOR = 4;
 export const NOME_ABA_MAX = 14;
@@ -49,55 +50,110 @@ const entre = (n, a, b) => Math.min(b, Math.max(a, n));
 export const sobrepoe = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 export const linhasDe = (quadros) => quadros.reduce((m, q) => Math.max(m, q.y + q.h), 0);
 
-/** O `fixo` não sai do lugar; os outros, de cima para baixo, descem até não encostar em ninguém. */
-function assentar(quadros, fixo) {
-  const postos = [fixo];
-  const outros = quadros.filter((q) => q.id !== fixo.id).sort((a, b) => a.y - b.y || a.x - b.x);
-  for (const q of outros) {
-    const n = { ...q };
-    for (let bate; (bate = postos.find((p) => sobrepoe(p, n)));) n.y = bate.y + bate.h;
-    postos.push(n);
+/** Põe os quadros na ordem da lista, cada um no primeiro espaço livre. */
+export function encaixar(lista, colunas = COLUNAS) {
+  const linhas = []; // casinhas ocupadas de cada linha, um bit por coluna
+  return lista.map((q) => {
+    const faixa = (1 << q.w) - 1;
+    for (let y = 0; ; y++) {
+      for (let x = 0; x + q.w <= colunas; x++) {
+        let livre = true;
+        for (let r = y; r < y + q.h && livre; r++) livre = !((linhas[r] ?? 0) & (faixa << x));
+        if (!livre) continue;
+        for (let r = y; r < y + q.h; r++) linhas[r] = (linhas[r] ?? 0) | (faixa << x);
+        return q.x === x && q.y === y ? q : { ...q, x, y };
+      }
+    }
+  });
+}
+const iguais = (a, b) => a.every((q, i) => q === b[i]);
+const deCima = (quadros) => [...quadros].sort((a, b) => a.y - b.y || a.x - b.x);
+
+/** Já está sem buracos? */
+export const arrumado = (quadros, colunas = COLUNAS) => iguais(quadros, encaixar(quadros, colunas));
+/** Tira os buracos, mantendo a ordem em que os quadros aparecem na tela. */
+export const arrumar = (quadros, colunas = COLUNAS) => (arrumado(quadros, colunas) ? quadros : encaixar(deCima(quadros), colunas));
+
+/**
+ * Os jeitos de encaixar `novo` entre os outros, um para cada vez na fila. Com `junto`, também levando os vizinhos de linha:
+ * sem isso, um quadro de meia largura não passaria para baixo de um largo (deixaria um buraco do lado do vizinho).
+ */
+function jeitos(quadros, novo, colunas, junto) {
+  const todos = arrumar(quadros, colunas);
+  const eu = todos.find((q) => q.id === novo.id);
+  const vizinhos = junto ? todos.filter((q) => q !== eu && q.y < eu.y + eu.h && eu.y < q.y + q.h) : [];
+  const grupos = [[novo], ...(vizinhos.length ? [[novo, ...vizinhos], [...vizinhos, novo]] : [])];
+  return grupos.flatMap((grupo) => {
+    const outros = todos.filter((q) => !grupo.some((g) => g.id === q.id));
+    return Array.from({ length: outros.length + 1 }, (_, i) => {
+      const lista = encaixar([...outros.slice(0, i), ...grupo, ...outros.slice(i)], colunas);
+      return { lista, q: lista.find((q) => q.id === novo.id) };
+    });
+  });
+}
+const mudanca = (lista, antes) => lista.reduce((t, q) => { const a = antes.find((x) => x.id === q.id); return a ? t + Math.abs(a.x - q.x) + Math.abs(a.y - q.y) : t; }, 0);
+
+/**
+ * Encaixa `novo` o mais perto possível de (x, y). Empate: o jeito que menos mexe nos outros.
+ * `atual`: como está no meio de um arrasto; só troca se o lugar novo for claramente mais perto (senão fica indo e voltando).
+ */
+function aproximar(quadros, novo, x, y, colunas, { atual = null, serve = () => true, junto = false } = {}) {
+  const antes = atual ?? quadros;
+  const longe = (q) => Math.hypot(q.x - x, q.y - y);
+  let melhor = null;
+  for (const j of jeitos(quadros, novo, colunas, junto)) {
+    if (!serve(j.q)) continue;
+    const d = longe(j.q);
+    if (melhor && d > melhor.d + 0.001) continue;
+    const m = mudanca(j.lista, antes);
+    if (!melhor || d < melhor.d - 0.001 || m < melhor.m) melhor = { lista: j.lista, d, m };
   }
-  return quadros.map((q) => postos.find((p) => p.id === q.id));
+  if (!melhor) return quadros;
+  const eu = atual?.find((q) => q.id === novo.id);
+  return eu && longe(eu) < melhor.d + 0.25 ? atual : melhor.lista;
 }
 
-const mexer = (quadros, id, fn) => {
-  const q = quadros.find((x) => x.id === id);
-  if (!q) return quadros;
-  const novo = { ...q, ...fn(q) };
-  return assentar(quadros.map((x) => (x.id === id ? novo : x)), novo);
-};
+/** Leva o quadro para perto de (x, y), em casinhas (pode ser quebrado, no meio do arrasto). */
+export function mover(quadros, id, x, y, colunas = COLUNAS, atual = null) {
+  const q = quadros.find((a) => a.id === id);
+  return q ? aproximar(quadros, q, entre(x, 0, colunas - q.w), Math.max(0, y), colunas, { atual, junto: true }) : quadros;
+}
 
-export const mover = (quadros, id, x, y, colunas = COLUNAS) => mexer(quadros, id, (q) => ({ x: entre(x, 0, colunas - q.w), y: Math.max(0, y) }));
+/** Um passo pelas setas do teclado: o lugar possível mais perto naquela direção. */
+export function passo(quadros, id, dx, dy, colunas = COLUNAS) {
+  const q = quadros.find((a) => a.id === id);
+  return q ? aproximar(quadros, q, q.x + dx, q.y + dy, colunas, { junto: true, serve: (n) => (dx ? (n.x - q.x) * dx > 0 : (n.y - q.y) * dy > 0) }) : quadros;
+}
+
+const comTamanho = (quadros, q, w, h, x, colunas) => (w === q.w && h === q.h ? quadros : aproximar(quadros, { ...q, w, h }, x, q.y, colunas));
 
 /** `modo`: lados c, b, e, d (cima, baixo, esquerda, direita) ou cantos ce, cd, be, bd. dx/dy em casinhas. */
 export function redimensionar(quadros, id, modo, dx, dy, colunas = COLUNAS) {
-  return mexer(quadros, id, (q) => {
-    const [minW, minH] = TIPOS[q.k].min;
-    const fimX = q.x + q.w, fimY = q.y + q.h;
-    const r = { x: q.x, y: q.y, w: q.w, h: q.h };
-    if (modo.includes('d')) r.w = entre(q.w + dx, minW, Math.min(MAIOR, colunas - q.x));
-    if (modo.includes('e')) { r.w = entre(q.w - dx, minW, Math.min(MAIOR, fimX)); r.x = fimX - r.w; }
-    if (modo.includes('b')) r.h = entre(q.h + dy, minH, MAIOR);
-    if (modo.includes('c')) { r.h = entre(q.h - dy, minH, Math.min(MAIOR, fimY)); r.y = fimY - r.h; }
-    return r;
-  });
+  const q = quadros.find((a) => a.id === id);
+  if (!q) return quadros;
+  const [minW, minH] = TIPOS[q.k].min;
+  let { x, w, h } = q;
+  if (modo.includes('d')) w = entre(q.w + dx, minW, Math.min(MAIOR, colunas - q.x));
+  if (modo.includes('e')) { w = entre(q.w - dx, minW, Math.min(MAIOR, q.x + q.w)); x = q.x + q.w - w; }
+  if (modo.includes('b')) h = entre(q.h + dy, minH, MAIOR);
+  if (modo.includes('c')) h = entre(q.h - dy, minH, MAIOR);
+  return comTamanho(quadros, q, w, h, x, colunas);
 }
 
 /** Botões de largura e altura. Sem espaço à direita, cresce para a esquerda. */
-export const mudarTamanho = (quadros, id, dw, dh, colunas = COLUNAS) => mexer(quadros, id, (q) => {
+export function mudarTamanho(quadros, id, dw, dh, colunas = COLUNAS) {
+  const q = quadros.find((a) => a.id === id);
+  if (!q) return quadros;
   const [minW, minH] = TIPOS[q.k].min;
   const w = entre(q.w + dw, minW, MAIOR);
-  return { w, h: entre(q.h + dh, minH, MAIOR), x: Math.min(q.x, colunas - w) };
-});
+  return comTamanho(quadros, q, w, entre(q.h + dh, minH, MAIOR), Math.min(q.x, colunas - w), colunas);
+}
 
-export const tirar = (quadros, id) => quadros.filter((q) => q.id !== id);
+export const tirar = (quadros, id, colunas = COLUNAS) => encaixar(arrumar(quadros, colunas).filter((q) => q.id !== id), colunas);
 
-export function duplicar(quadros, id, novoId) {
-  const q = quadros.find((x) => x.id === id);
-  if (!q) return quadros;
-  const copia = { ...q, id: novoId, y: q.y + q.h };
-  return assentar([...quadros, copia], copia);
+export function duplicar(quadros, id, novoId, colunas = COLUNAS) {
+  const lista = arrumar(quadros, colunas);
+  return encaixar(lista.flatMap((q) => (q.id === id ? [q, { ...q, id: novoId }] : [q])), colunas);
 }
 
 export const cabeNaTroca = (q, tipo) => q.w >= TIPOS[tipo].min[0] && q.h >= TIPOS[tipo].min[1];
@@ -110,25 +166,17 @@ export const trocar = (quadros, id, tipo, silo = 's1') => quadros.map((q) => {
 
 export const escolherSilo = (quadros, id, silo) => quadros.map((q) => (q.id === id ? { ...q, silo } : q));
 
-/** Quadro novo, embaixo de tudo. */
-export function por(quadros, tipo, novoId, silo = 's1') {
+/** Quadro novo: no primeiro espaço onde couber, ou embaixo de tudo. */
+export function por(quadros, tipo, novoId, silo = 's1', colunas = COLUNAS) {
   const [w, h] = TIPOS[tipo].ini;
-  return [...quadros, { id: novoId, k: tipo, x: 0, y: linhasDe(quadros), w, h, ...(tipo === 'silo' && { silo }) }];
+  return encaixar([...arrumar(quadros, colunas), { id: novoId, k: tipo, x: 0, y: 0, w, h, ...(tipo === 'silo' && { silo }) }], colunas);
 }
 
 // ---------- Celular e computador ----------
 export const COLUNAS_PC = [8, 12];
 
 /** Põe os quadros lado a lado, na ordem em que estavam, cada um no primeiro espaço livre. */
-export function arrumarLado(quadros, colunas) {
-  const postos = [];
-  for (const q of [...quadros].sort((a, b) => a.y - b.y || a.x - b.x)) {
-    const n = { ...q };
-    procurar: for (n.y = 0; ; n.y++) for (n.x = 0; n.x + n.w <= colunas; n.x++) if (!postos.some((p) => sobrepoe(p, n))) break procurar;
-    postos.push(n);
-  }
-  return postos;
-}
+export const arrumarLado = (quadros, colunas) => encaixar(deCima(quadros), colunas);
 
 /** Os quadros da aba nesta largura. O computador tem arranjo próprio (`pc`); até mexer nele, copia o do celular lado a lado. */
 export function quadrosDe(aba, colunas = COLUNAS) {
@@ -178,7 +226,7 @@ function comFinanceiros(abas) {
 }
 
 function limparQuadros(lista, colunas) {
-  let bons = [];
+  const bons = [];
   const ids = new Set();
   for (const q of lista) {
     if (!q || !Object.hasOwn(TIPOS, q.k) || !['x', 'y', 'w', 'h'].every((c) => Number.isInteger(q[c]))) continue;
@@ -188,9 +236,9 @@ function limparQuadros(lista, colunas) {
     while (ids.has(id)) id += '+';
     ids.add(id);
     const bom = { id, k: q.k, x: entre(q.x, 0, colunas - w), y: entre(q.y, 0, 500), w, h, ...(q.k === 'silo' && { silo: typeof q.silo === 'string' ? q.silo : 's1' }) };
-    bons = bons.some((x) => sobrepoe(x, bom)) ? assentar([...bons, bom], bons[0]) : [...bons, bom];
+    bons.push(bom);
   }
-  return bons;
+  return bons.some((a, i) => bons.some((b, j) => i < j && sobrepoe(a, b))) ? encaixar(bons, colunas) : bons;
 }
 
 export const painelDe = (estado) => estado.painel ?? painelInicial();

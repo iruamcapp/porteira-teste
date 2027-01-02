@@ -13,7 +13,7 @@ let tela = null; // null | 'um' | 'ler' | 'chegou' | 'editar' | 'densidade'
 let ficha = null; // tela de um silo: { id, nivel, mexeu, secou }
 let medida = null; // Calcular densidade: { jeito, ... }
 let leitura = null; // { silo, niveis: { id: {h1,h2} }, mexidos: Set }
-let entrega = null; // { data, itens, niveis, marcados }
+let entrega = null; // { data, itens, antes, jeitos, baldes, depois }
 
 export const subtela = () => tela ?? 'lista';
 export function irParaSubtela(destino) {
@@ -54,6 +54,15 @@ export function linhaPrevisao(p, agora = new Date()) {
     el('p', {}, el('strong', {}, `${a.silo.nome} ${R.textoFaixa(agora, a.inicio, a.fim)}`),
       el('span', {}, `estimado. Lembrete: ${quando}`)),
     el('a', { class: 'botao', href: R.linkAgenda(a.silo.nome, lembrete), target: '_blank', rel: 'noopener' }, 'Pôr na agenda'));
+}
+
+/** Diz se o nível está parado por causa do escuro, ou se falta o programa de luz (aí o app conta dia e noite). */
+function avisoDaLuz(app, agora) {
+  const l = R.luzAgora(contexto(app.estado), agora);
+  if (l?.apagada) return el('p', { class: 'dica luz-silo', role: 'status' }, `Luz apagada até ${l.acende}: as aves não comem e o nível fica parado.`);
+  if (!l?.semPrograma) return null;
+  return el('div', { class: 'aviso-silo' }, el('p', { style: 'margin:0 0 8px' }, el('strong', {}, 'Falta o programa de luz de hoje.'), ' Sem ele, o nível baixa também de madrugada.'),
+    el('button', { type: 'button', class: 'largo', onclick: () => app.abrirNoLote('luz') }, 'Montar o programa de luz'));
 }
 
 export function desenhar(container, app, opcoes = {}) {
@@ -114,9 +123,10 @@ function desenharSituacao(container, app) {
   container.replaceChildren(...[
     el('div', { class: 'topo' }, el('h1', {}, 'Silos'), el('button', { type: 'button', class: 'pequeno', onclick: abrir(app, 'editar') }, 'Editar silos')),
     lidos ? el('p', { class: 'total-silos' }, el('strong', {}, toneladas(p.totalKg)), ' de ração',
-      p.diasTotal ? el('span', {}, p.diasTotal < 1 ? 'dura menos de 1 dia' : `dura ${Math.floor(p.diasTotal)} ${Math.floor(p.diasTotal) === 1 ? 'dia' : 'dias'}`) : null)
+      p.diasTotal ? el('span', {}, p.diasTotal < 1 ? 'dura menos de 1 dia' : `dura ${R.diasQueDura(agora, p.diasTotal)} ${R.diasQueDura(agora, p.diasTotal) === 1 ? 'dia' : 'dias'}`) : null)
       : el('p', { class: 'dica' }, 'Comece lendo o nível dos três silos.'),
     linhaPrevisao(p, agora),
+    lidos && s.aberto ? avisoDaLuz(app, agora) : null,
     p.parado ? el('p', { class: 'aviso-silo' }, 'Aves carregadas: os silos estão parados. O que sobrou fica para o próximo lote.') : null,
     lidos && app.estado.aberto && !p.parado && !s.aberto ? el('p', { class: 'aviso-silo' }, 'Marque abaixo de qual silo estão comendo.') : null,
     cartaoDensidade(app, s),
@@ -184,7 +194,7 @@ function desenharLeitura(container, app) {
 
   atualizar();
   container.replaceChildren(topo(app, 'Ler silos'),
-    el('p', { class: 'dica' }, 'Arraste a marca de cada parede até onde a ração encosta.'),
+    el('p', { class: 'dica' }, 'Arraste a bolinha azul de cada parede até onde a ração encosta.'),
     seletor,
     el('section', { class: 'card' }, resultado, editorNivel(x, valor, marcar), certo),
     app.estado.aberto ? campo('De qual silo estão comendo?', el('select', { id: 'l-comendo', onchange: (e) => { leitura.comendo = e.target.value; } },
@@ -193,63 +203,195 @@ function desenharLeitura(container, app) {
 }
 
 // ---------- Chegou ração ----------
+/** Silo cortado, mostrando a medida da tampa até o alto do monte. */
+function desenhoDaTampa() {
+  const caixa = el('div', { class: 'desenho-tampa' });
+  caixa.innerHTML = '<svg viewBox="0 0 250 176" role="img" aria-label="Silo cortado: a medida vai da tampa de cima até o alto do monte de ração.">'
+    + '<path d="M20 106L65 86L110 106V112L74 160H56L20 112Z" class="racao-fundo"/><path d="M20 106L65 86L110 106" class="superficie"/>'
+    + '<path d="M58 12L20 32V112L56 160H74L110 112V32L72 12Z" class="contorno"/>'
+    + '<path d="M65 12V86" class="reta"/>'
+    + '<path d="M124 12V86M118 12H130M118 86H130" class="medida"/>'
+    + '<text x="138" y="16">tampa</text><text x="138" y="48" class="forte">meça este</text><text x="138" y="65" class="forte">pedaço</text><text x="138" y="91">alto do monte</text></svg>';
+  return caixa;
+}
+
 function desenharChegada(container, app, preferido) {
   const s = previsao(app.estado).silos;
-  entrega ??= { data: hojeISO(), itens: [{ tipo: preferido ? R.acharSilo(s, preferido)?.tipo ?? 'FR1' : 'FR1', silo: preferido ?? s.lista.find((x) => x.id !== s.aberto)?.id ?? 's2', kg: '' }], niveis: {}, marcados: {}, mexidos: {} };
+  entrega ??= { data: hojeISO(), itens: [{ tipo: preferido ? R.acharSilo(s, preferido)?.tipo ?? 'FR1' : 'FR1', silo: preferido ?? s.lista.find((x) => x.id !== s.aberto)?.id ?? 's2', kg: '' }], jeitos: {}, baldes: {}, antes: {}, depois: {} };
   const redesenhar = () => desenharChegada(container, app);
   const total = el('p', { class: 'total' });
   const destinos = el('div');
+  const jeitos = el('div');
+  let contas = []; // refazem os resultados das medições enquanto ele digita
   const erro = el('p', { class: 'erro', role: 'alert' });
 
   const itensValidos = () => entrega.itens.map((i) => ({ siloId: i.silo, tipo: i.tipo, kg: lerValor(i.kg) })).filter((i) => i.kg > 0);
   const atualizarTotal = () => {
+    contas.forEach((f) => f());
     total.replaceChildren(el('span', {}, 'Total da nota'), el('span', {}, `${formatar(itensValidos().reduce((t, i) => t + i.kg, 0), 0)} kg`));
   };
 
-  function calculado(x) {
-    const meus = itensValidos().filter((i) => i.siloId === x.id);
-    const kg = meus.reduce((t, i) => t + i.kg, 0);
-    const tipo = meus[0]?.tipo ?? x.tipo;
-    const antes = entrega.mexidos[`${x.id}-antes`] ? volume(medidas(x), entrega.niveis[x.id].antes.h1, entrega.niveis[x.id].antes.h2) : R.kgDo(s, x) / s.densidade[tipo];
-    const m3 = Math.min(capacidade(medidas(x)), antes + kg / s.densidade[tipo]);
-    return alturaPara(medidas(x), m3);
+  const kgNo = (x) => itensValidos().filter((i) => i.siloId === x.id).reduce((t, i) => t + i.kg, 0);
+  const tipoNo = (x) => entrega.itens.find((i) => i.silo === x.id)?.tipo ?? x.tipo;
+  const umTipoSo = (x) => new Set(entrega.itens.filter((i) => i.silo === x.id).map((i) => i.tipo)).size === 1;
+
+  // ----- Antes da carga: a conta do app, vazio, os kg que ele sabe ou o nível no desenho
+  const antesDe = (x) => (entrega.antes[x.id] ??= { como: x.real && x.m3 < 0.05 ? 'vazio' : 'app', kg: '', nivel: null, mexeu: false });
+  const kgAntes = (x) => {
+    const a = antesDe(x);
+    return a.como === 'vazio' ? 0 : a.como === 'kg' ? lerValor(a.kg) || 0
+      : a.como === 'desenho' && a.mexeu ? volume(medidas(x), a.nivel.h1, a.nivel.h2) * s.densidade[x.tipo] : R.kgDo(s, x);
+  };
+  /** Nível que a conta dá depois da carga, de onde começa o desenho. */
+  const calculado = (x) => alturaPara(medidas(x), Math.min(capacidade(medidas(x)), (kgAntes(x) + kgNo(x)) / s.densidade[tipoNo(x)]));
+
+  function parteAntes(x) {
+    const a = antesDe(x);
+    if (a.como === 'desenho' && !a.mexeu) { const h = alturaPara(medidas(x), x.m3); a.nivel = { h1: h, h2: h }; }
+    const conta = x.quando ? `Pela conta do app, tinha ${formatar(R.kgDo(s, x), 0)} kg${x.real ? '' : ' (estimado)'}.` : 'Este silo ainda não teve leitura: o app conta como vazio.';
+    return el('section', { class: 'card antes-da-carga' },
+      el('h2', {}, nomeSilo(x)),
+      escolha('Antes da carga, tinha ração?', a, 'como', [['app', 'Conta do app'], ['vazio', 'Estava vazio'], ['kg', 'Sei os kg'], ['desenho', 'Marcar no desenho']], `antes-${x.id}`),
+      a.como === 'app' ? el('p', { class: 'dica' }, conta) : null,
+      a.como === 'kg' ? campo('Quantos kg tinha antes da carga', el('input', { type: 'text', id: `a-kg-${x.id}`, inputmode: 'numeric', autocomplete: 'off', placeholder: 'Ex.: 2.500', value: a.kg, oninput: (e) => { a.kg = formatarEnquantoDigita(e.target, 0, e); contas.forEach((f) => f()); } }), { dica: conta }) : null,
+      a.como === 'desenho' ? el('p', { class: 'dica' }, `Arraste a bolinha azul até onde a ração estava. ${conta}`) : null,
+      a.como === 'desenho' ? editorNivel(x, a.nivel, () => { a.mexeu = true; contas.forEach((f) => f()); }, { vazio: false, estimado: !a.mexeu }) : null);
   }
 
-  function bloco(x, momento, rotulo) {
-    const chave = `${x.id}-${momento}`;
-    const marcado = Boolean(entrega.marcados[chave]);
-    const caixa = el('input', {
-      type: 'checkbox', id: `c-${chave}`, checked: marcado,
-      onchange: (e) => {
-        entrega.marcados[chave] = e.target.checked;
-        if (e.target.checked) {
-          const h = momento === 'antes' ? alturaPara(medidas(x), x.m3) : calculado(x);
-          (entrega.niveis[x.id] ??= {})[momento] = { h1: h, h2: h };
-        }
-        delete entrega.mexidos[chave];
-        redesenharDestinos();
-      },
-    });
-    return [el('label', { class: 'opcao', for: `c-${chave}` }, caixa, el('span', {}, rotulo)),
-      marcado ? editorNivel(x, entrega.niveis[x.id][momento], () => { entrega.mexidos[chave] = true; }) : null,
-      marcado ? el('p', { class: 'dica' }, 'Arraste até onde a ração está. Sem arrastar, vale a conta do app.') : null];
+  // ----- Medir a densidade: balde, nível, os dois ou nenhum
+  const baldeDe = (tipo) => (entrega.baldes[tipo] ??= { litros: '10', vazio: '', pesos: ['', '', ''] });
+  const contaBalde = (tipo) => { const b = baldeDe(tipo); return R.mediaDosBaldes(lerValor(b.litros), b.pesos.map(lerValor), lerValor(b.vazio || '0')); };
+  const depoisDe = (x) => (entrega.depois[x.id] ??= { como: 'desenho', nivel: null, mexeu: false, cm: '' });
+  /** O nível de depois, marcado no desenho ou medido da tampa: { m3, h1, h2, problema }. */
+  const contaNivel = (x) => {
+    const c = depoisDe(x);
+    if (c.como === 'desenho') return c.mexeu ? { ...c.nivel, m3: volume(medidas(x), c.nivel.h1, c.nivel.h2), problema: '' } : { m3: NaN, problema: 'arraste a bolinha azul do desenho até o nível de depois da carga.' };
+    const n = R.nivelPelaTampa(x, lerValor(c.cm) / 100);
+    return { m3: n.m3, h1: n.h, h2: n.h, problema: n.problema };
+  };
+  const valeNaHora = (x) => antesDe(x).como === 'vazio' && umTipoSo(x);
+  const idsDaCarga = () => [...new Set(entrega.itens.map((i) => i.silo))];
+  const tiposDaCarga = () => [...new Set(entrega.itens.map((i) => i.tipo))];
+  /** O que vai para `chegouRacao`, só com o que já está completo. */
+  function medicoes(itens) {
+    const niveis = {}, baldes = {}, sobras = {};
+    for (const id of new Set(itens.map((i) => i.siloId))) {
+      const x = R.acharSilo(s, id), a = antesDe(x);
+      if (a.como === 'vazio') sobras[id] = 0;
+      if (a.como === 'kg' && lerValor(a.kg) >= 0) sobras[id] = lerValor(a.kg);
+      if (a.como === 'desenho' && a.mexeu) (niveis[id] ??= {}).antes = { ...a.nivel };
+      if (!entrega.jeitos.nivel) continue;
+      const n = contaNivel(x);
+      if (!n.problema) Object.assign(niveis[id] ??= {}, { depois: { h1: n.h1, h2: n.h2 }, tampa: depoisDe(x).como === 'tampa' });
+    }
+    if (entrega.jeitos.balde) for (const t of new Set(itens.map((i) => i.tipo))) {
+      const m = contaBalde(t);
+      if (m.baldes) baldes[t] = { litros: lerValor(baldeDe(t).litros), densidade: m.densidade, baldes: m.baldes };
+    }
+    return { itens, niveis, baldes, sobras };
+  }
+  /** Falta alguma coisa no que ele escolheu? */
+  function faltaNasMedicoes(itens) {
+    for (const id of new Set(itens.map((i) => i.siloId))) {
+      const x = R.acharSilo(s, id), a = antesDe(x), cabe = R.cabeKg(s, x);
+      if (a.como === 'kg' && !(lerValor(a.kg) >= 0)) return `${x.nome}: digite quantos kg tinha antes da carga.`;
+      if (a.como === 'kg' && lerValor(a.kg) > cabe * 1.05) return `${x.nome}: ${a.kg} kg antes da carga não cabem nele (uns ${formatar(cabe, 0)} kg). Confira.`;
+      if (a.como === 'desenho' && !a.mexeu) return `${x.nome}: arraste a bolinha azul até o nível de antes da carga, ou escolha "Conta do app".`;
+    }
+    if (entrega.jeitos.balde) for (const t of new Set(itens.map((i) => i.tipo))) {
+      const m = contaBalde(t);
+      if (!m.baldes) return `Balde do ${R.TIPOS[t]}: digite os litros e o peso de pelo menos um balde, ou desmarque o balde.`;
+      if (!R.densidadeNormal(m.densidade)) return `Balde do ${R.TIPOS[t]}: deu ${formatar(m.densidade, 0)} kg/m³, fora do normal (550 a 850). Confira os litros e os pesos.`;
+    }
+    if (entrega.jeitos.nivel) for (const id of new Set(itens.map((i) => i.siloId))) {
+      const x = R.acharSilo(s, id), n = contaNivel(x);
+      if (n.problema) return `${x.nome}: ${n.problema}`;
+      const d = kgNo(x) / n.m3;
+      if (valeNaHora(x) && !R.densidadeNormal(d)) return `Nível no ${x.nome}: deu ${formatar(d, 0)} kg/m³, fora do normal (550 a 850). Confira o nível, os kg e se ele estava mesmo vazio.`;
+    }
+    return '';
+  }
+
+  const numero = (id, dono, chave, mais = {}) => el('input', { type: 'text', id, inputmode: 'decimal', autocomplete: 'off', value: dono[chave], ...mais, oninput: (e) => { dono[chave] = e.target.value; contas.forEach((f) => f()); } });
+  const escolha = (rotulo, dono, chave, opcoes, nome = chave) => el('div', { class: 'campo' }, el('span', { class: 'rotulo' }, rotulo),
+    el('div', { class: 'segmentos', role: 'group', 'aria-label': rotulo }, opcoes.map(([k, texto]) => el('button', {
+      type: 'button', 'aria-pressed': String(dono[chave] === k), 'data-escolha': `${nome}-${k}`, onclick: () => { dono[chave] = k; redesenharDestinos(); },
+    }, texto))));
+  const aoVivo = (f) => { const p = el('p', { class: 'resultado-leitura', role: 'status' }); contas.push(() => p.replaceChildren(...f())); return p; };
+  const jeito = (k, rotulo, dica) => el('label', { class: 'opcao', for: `e-jeito-${k}` },
+    el('input', { type: 'checkbox', id: `e-jeito-${k}`, checked: Boolean(entrega.jeitos[k]), onchange: (e) => { entrega.jeitos[k] = e.target.checked; redesenharDestinos(); } }),
+    el('span', {}, el('strong', {}, rotulo), el('span', { class: 'dica' }, dica)));
+  const passos = (...lista) => el('ol', { class: 'passos-medir' }, lista.map((t) => el('li', {}, t)));
+
+  function parteBalde(tipo) {
+    const b = baldeDe(tipo);
+    return el('div', { class: 'medir' },
+      el('h3', {}, `Balde: ${R.TIPOS[tipo]}`),
+      el('div', { class: 'duas' }, campo('Litros do balde', numero(`b-litros-${tipo}`, b, 'litros')), campo('Balde vazio (kg)', numero(`b-vazio-${tipo}`, b, 'vazio', { placeholder: 'Ex.: 0,5' }))),
+      el('div', { class: 'tres-baldes' }, b.pesos.map((_, i) => campo(`${i + 1}º cheio (kg)`, numero(`b-peso-${tipo}-${i}`, b.pesos, i, { placeholder: i < 2 ? 'Ex.: 7,1' : 'se quiser' })))),
+      aoVivo(() => {
+        const m = contaBalde(tipo);
+        if (!m.baldes) return [];
+        const aviso = m.espalhou > 5 ? 'Os baldes deram bem diferentes. Confira os pesos.' : m.baldes < 2 ? 'Com 2 ou 3 baldes erra menos.' : `média de ${m.baldes} baldes`;
+        return [`${formatar(m.densidade, 0)} kg/m³`, el('small', {}, aviso)];
+      }));
+  }
+
+  function parteNivel(x) {
+    const c = depoisDe(x), desenho = c.como === 'desenho';
+    if (!c.mexeu) { const h = calculado(x); c.nivel = { h1: h, h2: h }; }
+    return el('div', { class: 'medir' },
+      el('h3', {}, `${nomeSilo(x)}, depois da carga`),
+      escolha('Como você quer informar o nível?', c, 'como', [['desenho', 'No desenho'], ['tampa', 'Da tampa até o monte']], `depois-${x.id}`),
+      ...(desenho ? [
+        el('p', { class: 'dica' }, 'A ração faz um monte. Arraste a bolinha azul até onde ela ficaria se estivesse plana, mais ou menos. Por exemplo, no 3º anel.'),
+        editorNivel(x, c.nivel, () => { c.mexeu = true; contas.forEach((f) => f()); }, { vazio: false, estimado: !c.mexeu }),
+      ] : [
+        desenhoDaTampa(),
+        campo('Da tampa até o alto do monte (cm)', numero(`k-cm-${x.id}`, c, 'cm', { placeholder: 'Ex.: 250' }), { dica: 'O app já desconta o monte na conta.' }),
+        el('p', { class: 'aviso-caixa' }, 'Suba pela escada com proteção e com alguém junto. Nunca entre no silo.'),
+      ]),
+      aoVivo(() => {
+        const n = contaNivel(x), kg = kgNo(x);
+        if (desenho ? !c.mexeu : c.cm === '') return [];
+        if (n.problema) return [el('small', {}, n.problema.replace(/^./, (l) => l.toUpperCase()))];
+        const m3 = el('small', {}, `${formatar(n.m3, 1)} m³ de ração no silo`);
+        return valeNaHora(x) && kg > 0 ? [`${formatar(kg / n.m3, 0)} kg/m³`, m3] : [m3];
+      }),
+      valeNaHora(x) ? null : el('p', { class: 'dica' }, 'Como o silo não estava marcado como vazio, este nível ensina o app aos poucos, sem mudar na hora.'));
+  }
+
+  /** Com os dois jeitos: o valor combinado, ou o aviso de que não batem. */
+  function parteJuntos() {
+    const p = el('div', { role: 'status' });
+    contas.push(() => p.replaceChildren(...Object.entries(R.densidadesDaCarga(s, medicoes(itensValidos()))).filter(([, d]) => d.balde && d.nivel).map(([t, d]) => (d.diferenca > R.DIFERENCA_MAX
+      ? el('p', { class: 'aviso-caixa' }, `${R.TIPOS[t]}: o balde e o nível deram ${formatar(d.diferenca, 0)}% de diferença. É muito: meça de novo um dos dois.`)
+      : el('p', { class: 'total' }, el('span', {}, `${R.TIPOS[t]}, os dois juntos`), el('span', {}, `${d.valor} kg/m³`))))));
+    return p;
+  }
+
+  function desenharJeitos() {
+    const { balde, nivel } = entrega.jeitos;
+    jeitos.replaceChildren(el('section', { class: 'card medir-densidade' },
+      el('h2', {}, 'Medir a densidade (se quiser)'),
+      el('p', { class: 'dica' }, 'Quanto pesa cada m³ desta ração. Escolha um jeito, os dois ou nenhum. Sem medir, o app continua com o valor que já usa.'),
+      jeito('balde', 'Pelo balde', 'Pesar 2 ou 3 baldes. Vale na hora.'),
+      balde ? el('div', {}, passos('Use um balde com os litros marcados, como 10 L, e pese o balde vazio.', 'Encha de ração solta, sem socar nem bater, e passe uma régua na borda.', 'Pese. Repita com ração de outro ponto da carga.'), tiposDaCarga().map(parteBalde)) : null,
+      jeito('nivel', 'Pelo nível no silo, depois da carga', 'Marcar no desenho ou medir da tampa até o monte. Se o silo estava vazio antes, vale na hora.'),
+      nivel ? el('div', {}, idsDaCarga().map((id) => parteNivel(R.acharSilo(s, id)))) : null,
+      balde && nivel ? parteJuntos() : null));
   }
 
   function redesenharDestinos() {
-    const ids = [...new Set(entrega.itens.map((i) => i.silo))];
-    destinos.replaceChildren(...ids.map((id) => {
-      const x = R.acharSilo(s, id);
-      return el('section', { class: 'card' },
-        el('h2', {}, nomeSilo(x)),
-        el('p', { class: 'dica' }, x.quando ? `Antes da carga: ${toneladas(R.kgDo(s, x))}${x.real ? '' : ' (estimado)'}` : 'Ainda sem leitura: conta como vazio.'),
-        ...bloco(x, 'antes', 'Marcar o nível de antes').filter(Boolean),
-        ...bloco(x, 'depois', 'Marcar o nível de depois (ensina a densidade)').filter(Boolean));
-    }));
+    contas = [];
+    destinos.replaceChildren(...idsDaCarga().map((id) => parteAntes(R.acharSilo(s, id))));
+    desenharJeitos();
+    contas.forEach((f) => f());
   }
 
   const linhas = entrega.itens.map((item, i) => el('div', { class: 'item-carga' },
     el('div', { class: 'grade' },
-      campo('Ração', el('select', { id: `e-tipo-${i}`, onchange: (e) => { item.tipo = e.target.value; } },
+      campo('Ração', el('select', { id: `e-tipo-${i}`, onchange: (e) => { item.tipo = e.target.value; redesenharDestinos(); } },
         Object.entries(R.TIPOS).map(([v, r]) => el('option', { value: v, selected: v === item.tipo }, r)))),
       campo('Silo', el('select', { id: `e-silo-${i}`, onchange: (e) => { item.silo = e.target.value; redesenharDestinos(); } },
         s.lista.map((x) => el('option', { value: x.id, selected: x.id === item.silo }, nomeSilo(x)))))),
@@ -266,16 +408,20 @@ function desenharChegada(container, app, preferido) {
     if (!entrega.data || entrega.data > hojeISO()) { erro.textContent = 'Escolha a data da entrega (não pode ser no futuro).'; return; }
     const estranhos = itens.filter((i) => i.kg < 500 || i.kg > 40000);
     if (estranhos.length && !confirmar(`${estranhos.map((i) => `${formatar(i.kg, 0)} kg`).join(' e ')}: confira. O número é em kg, não em toneladas.\n\nSalvar assim mesmo?`)) return;
-    const niveis = {};
-    for (const id of new Set(itens.map((i) => i.siloId))) {
-      for (const momento of ['antes', 'depois']) if (entrega.marcados[`${id}-${momento}`] && entrega.mexidos[`${id}-${momento}`]) (niveis[id] ??= {})[momento] = entrega.niveis[id][momento];
+    const falta = faltaNasMedicoes(itens);
+    if (falta) { erro.textContent = falta; return; }
+    const carga = medicoes(itens);
+    for (const [t, d] of Object.entries(R.densidadesDaCarga(s, carga))) {
+      const pergunta = d.diferenca > R.DIFERENCA_MAX ? `${R.TIPOS[t]}: o balde e o nível deram ${formatar(d.diferenca, 0)}% de diferença. O melhor é medir de novo.\n\nSalvar com o meio-termo, ${d.valor} kg/m³?`
+        : Math.abs(d.valor / s.densidade[t] - 1) > 0.1 ? `${R.TIPOS[t]}: deu ${d.valor} kg/m³, e o app usava ${s.densidade[t]}. É bem diferente: confira a medida.\n\nUsar ${d.valor} assim mesmo?` : '';
+      if (pergunta && !confirmar(pergunta)) return;
     }
     const agora = new Date();
     const registro = { id: novoId(), data: entrega.data, kg: itens.reduce((t, i) => t + i.kg, 0), itens: itens.map((i) => ({ silo: i.siloId, tipo: i.tipo, kg: i.kg })) };
     let excesso = [];
     let doProximo = false;
     app.alterar((e) => {
-      const r = R.chegouRacao(R.silosDe(e), { itens, niveis }, contexto(e), agora);
+      const r = R.chegouRacao(R.silosDe(e), carga, contexto(e), agora);
       excesso = r.excesso;
       const novo = registrarEntrega({ ...e, silos: { ...r.silos, ultimaEntrega: registro.id } }, registro);
       doProximo = Boolean(novo.aberto && ehDoProximo(novo.aberto, registro));
@@ -286,6 +432,8 @@ function desenharChegada(container, app, preferido) {
     concluir(app);
   }
 
+  // Mexeu em alguma coisa: a mensagem de erro antiga sai da tela.
+  for (const parte of [destinos, jeitos]) for (const ev of ['input', 'click', 'pointerdown']) parte.addEventListener(ev, () => { erro.textContent = ''; });
   redesenharDestinos();
   atualizarTotal();
   container.replaceChildren(topo(app, 'Chegou ração'),
@@ -297,7 +445,7 @@ function desenharChegada(container, app, preferido) {
         onclick: () => { entrega.itens.push({ tipo: entrega.itens.at(-1).tipo, silo: s.lista.find((x) => !entrega.itens.some((i) => i.silo === x.id))?.id ?? 's1', kg: '' }); redesenhar(); },
       }, 'Outro tipo ou outro silo'),
       total),
-    destinos, erro,
+    destinos, jeitos, erro,
     el('button', { type: 'button', class: 'primario largo', onclick: salvar }, 'Salvar entrega'));
 }
 
@@ -408,6 +556,7 @@ function desenharUm(container, app) {
           onchange: (e) => gravar(app, (g, ctx) => (e.target.checked ? R.abrirSilo(g, x.id, ctx, new Date()) : R.largarSilo(g, ctx, new Date()))),
         }), el('span', {}, el('strong', {}, 'Este é o aberto'), el('span', { class: 'dica' }, 'É dele que as aves estão comendo'))) : null),
     estaAberto ? linhaPrevisao(p, agora) : null,
+    estaAberto && x.quando ? avisoDaLuz(app, agora) : null,
     el('div', { class: 'botoes acoes-silo' },
       el('button', { type: 'button', onclick: () => app.irPara('silos', { tela: 'chegou', silo: x.id }) }, 'Chegou ração'),
       el('button', { type: 'button', onclick: secou }, 'Secou')),
@@ -528,7 +677,7 @@ function peloNivel(app, s, redesenhar) {
   const erro = el('p', { class: 'erro', role: 'alert' });
   const antes = () => (medida.antes === 'nivel' ? medida.nivelAntes : null);
   const conta = () => R.contaPeloNivel(x, { kg: lerValor(medida.kg), antes: antes(), depois: medida.depois });
-  const soConta = el('p', { class: 'dica' }, 'O nível do desenho é só a conta do app. Arraste para o nível de verdade.');
+  const soConta = el('p', { class: 'dica' }, 'O nível do desenho é só a conta do app. Arraste a bolinha azul para o nível de verdade.');
   const calcular = () => {
     const c = conta();
     soConta.hidden = medida.mexeu;
@@ -553,7 +702,7 @@ function peloNivel(app, s, redesenhar) {
         type: 'button', 'aria-pressed': String(medida.antes === k), onclick: () => { medida.antes = k; redesenhar(); },
       }, nome)))),
     medida.antes === 'nivel' ? el('div', { class: 'duas' }, cm('h1', 'Esquerda (cm)'), cm('h2', 'Direita (cm)')) : null,
-    el('p', { class: 'rotulo' }, `Agora arraste até onde a ração está${medida.antes === 'nivel' ? '. A linha tracejada é o nível de antes, medido do fundo' : ''}`),
+    el('p', { class: 'rotulo' }, `Agora arraste a bolinha azul até onde a ração está${medida.antes === 'nivel' ? '. A linha tracejada é o nível de antes, medido do fundo' : ''}`),
     editorNivel(x, medida.depois, () => { medida.mexeu = true; calcular(); }, { antes: antes(), vazio: false, estimado: !medida.mexeu }),
     soConta,
     resultado,
@@ -582,9 +731,9 @@ function emUso(app, s) {
     return el('details', { class: 'densidade' },
       el('summary', {}, el('span', {}, rotulo, el('small', {}, n ? `${n} ${n === 1 ? 'medição' : 'medições'}` : 'nenhuma medição')), el('b', {}, `${s.densidade[t]} kg/m³`)),
       n ? el('ul', { class: 'fila' },
-        niveis.map((m) => linha(`${dataBR(m.data)}, pelo nível: ${formatar(m.densidade, 0)} (${formatar(m.kg, 0)} kg)`, (g) => R.apagarMedicao(g, m.quando, new Date()))),
-        baldes.map((b) => linha(`${dataBR(b.data)}, balde de ${formatar(b.litros, 0)} L: ${formatar(b.densidade, 0)}`, (g) => R.apagarBalde(g, b.quando, new Date()))))
-        : el('p', { class: 'dica' }, 'Sem medição, o app usa 700 e vai ajustando sozinho depois de 3 cargas com o nível marcado.'),
+        niveis.map((m) => linha(`${dataBR(m.data)}, ${m.tampa ? 'da tampa até o monte' : 'pelo nível'}: ${formatar(m.densidade, 0)} (${formatar(m.kg, 0)} kg)`, (g) => R.apagarMedicao(g, m.quando, new Date()))),
+        baldes.map((b) => linha(`${dataBR(b.data)}, ${b.baldes > 1 ? `${b.baldes} baldes` : 'balde'} de ${formatar(b.litros, 0)} L: ${formatar(b.densidade, 0)}`, (g) => R.apagarBalde(g, b.quando, new Date()))))
+        : el('p', { class: 'dica' }, 'Sem medição, o app usa 700 e vai ajustando sozinho depois de 3 cargas com o nível marcado. Para valer na hora, meça pelo balde ou pelo nível em "Chegou ração".'),
       n && media !== s.densidade[t] ? el('button', { type: 'button', class: 'largo', onclick: () => gravar(app, (g) => R.usarDensidade(g, t, media, new Date())) }, `Passar a usar ${media} kg/m³`) : null);
   }));
 }

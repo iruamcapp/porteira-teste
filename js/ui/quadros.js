@@ -32,7 +32,7 @@ export function juntarDados(estado, agora = new Date()) {
     estado, agora, aberto, p, lidos, s, ultimo, melhor,
     aviario: aberto ? estado.aviarios.find((a) => a.id === aberto.aviarioId)?.nome ?? '' : '',
     numero: aberto ? proximoNumero(estado, aberto.aviarioId) : '',
-    est: aberto ? A.estimativas(aberto, hoje, lidos ? p.totalKg : null) : null,
+    est: aberto ? A.estimativas(aberto, hoje, lidos ? p.totalKg : null, R.semLeitura(p.silos)) : null,
     peso: aberto ? A.ultimoPeso(aberto) : null,
     luz: aberto ? linhaDoDia(aberto.luz, s.dia) : null,
     medias: resumo(estado.lotes),
@@ -240,7 +240,7 @@ function lote({ w, h, H, d }) {
     d.est.ca && ['Conversão est.', formatar(d.est.ca, 2)],
     s.pendentes.length && ['Sem lançar', dias(s.pendentes.length), 'ruim'],
     ['Linhagem', LINHAGEM[aberto.linhagem] ?? '—'],
-    d.p.diasTotal && d.lidos && ['Ração dura', dias(Math.floor(d.p.diasTotal))],
+    d.p.diasTotal && d.lidos && ['Ração dura', d.p.diasTotal < 1 ? 'menos de 1 dia' : dias(R.diasQueDura(d.agora, d.p.diasTotal))],
     ['Mortes no total', formatar(s.mortes, 0)],
   ];
   if (w === 2) return [rot(nome), ...linhas([['Dia', String(s.dia)], ['Aves vivas', vivas], ['Mortalidade', pct(s.pct)], ...extras], H - 18)];

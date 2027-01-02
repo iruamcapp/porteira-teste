@@ -1,6 +1,7 @@
 // Aba Configurações: aviários e cópia de segurança.
 import { el, campo, confirmar, dataBR } from './comum.js';
 import { adicionarAviario, renomearAviario, excluirAviario } from '../estado.js';
+import { usarLuz } from './andamento.js';
 import { lerBackup, juntar, resolverConflitos, diferencas } from '../backup.js';
 import { mandarCopia, salvarArquivo } from './copia.js';
 import { trazerFotos, apagarFoto } from '../fotos.js';
@@ -92,11 +93,16 @@ function secaoLuz(app) {
   const redesenhar = () => {
     rascunhoLuz ??= copiarPrograma(app.estado.luz);
     secao.replaceChildren(el('h2', {}, 'Programa de luz (modelo)'),
-      el('p', { class: 'dica' }, 'Todo lote novo começa com uma cópia deste. Dia 1 é o dia do alojamento.'),
+      el('p', { class: 'dica' }, 'Vale para o lote em andamento e para os próximos. Dia 1 é o dia do alojamento.'),
       editorLuz(rascunhoLuz, app.estado.luz, redesenhar, (linhas) => {
         rascunhoLuz = null;
-        app.alterar((e) => ({ ...e, luz: linhas }));
-        app.avisar('Modelo de luz salvo.');
+        // O lote em andamento também usa, a não ser que tenha um programa só dele (aí pergunta).
+        const { aberto, luz: velho } = app.estado;
+        const igual = (a, b) => JSON.stringify(a ?? []) === JSON.stringify(b ?? []);
+        const mudaOLote = Boolean(aberto) && !aberto.carregadoEm && linhas.length > 0 && !igual(aberto.luz, linhas)
+          && (!aberto.luz?.length || igual(aberto.luz, velho) || confirmar('O lote em andamento tem um programa de luz só dele. Usar este novo também nele?'));
+        app.alterar((e) => ({ ...(mudaOLote ? usarLuz(e, copiarPrograma(linhas)) : e), luz: linhas }));
+        app.avisar(mudaOLote ? 'Programa salvo. Já vale no lote atual.' : 'Modelo de luz salvo.');
       }));
   };
   redesenhar();

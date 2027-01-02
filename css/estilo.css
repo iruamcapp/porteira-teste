@@ -436,7 +436,8 @@ legend { font-weight: 600; font-size: .92rem; }
 .guia { stroke: var(--nivel); stroke-width: 2; }
 .pega { fill: var(--nivel); stroke: var(--card); stroke-width: 2; }
 .pega-risco { stroke: var(--card); stroke-width: 2; }
-.palco-silo { touch-action: none; user-select: none; -webkit-user-select: none; cursor: ns-resize; }
+.palco-silo { touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.palco-silo .pega, .palco-silo .pega-risco { cursor: ns-resize; }
 .palco-silo svg { display: block; width: 100%; height: min(56vh, 420px); }
 .palco-silo g:focus-visible { outline: 3px solid var(--accent); }
 .lados { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 8px 0 10px; text-align: center; }
@@ -621,11 +622,13 @@ main:has(> .painel-largura) { padding: 12px 10px calc(var(--abas-altura) + 28px 
 .q-nome { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px; margin-bottom: 10px; }
 .q-nome label { margin: 0; font-size: .86rem; color: var(--muted); }
 .q-nome input { background: var(--card); min-height: 44px; }
+body.editando { overscroll-behavior-y: none; } /* puxar para baixo não recarrega a página no meio do Editar */
+.q-grade { overflow-anchor: none; }
 .casinha { border-radius: 14px; background: var(--casinha); }
 .destino { border-radius: 18px; background: color-mix(in srgb, var(--accent) 28%, transparent); }
 .editar .quadro { outline: 2px dashed var(--muted); outline-offset: -2px; touch-action: pan-y; cursor: grab; z-index: 1; }
 .editar .quadro.escolhido { outline: 3px solid var(--accent); outline-offset: -3px; touch-action: none; z-index: 3; }
-.editar .quadro.no-dedo { z-index: 5; box-shadow: 0 16px 28px -10px rgb(0 0 0 / .45); opacity: .95; cursor: grabbing; }
+.editar .quadro.no-dedo { z-index: 5; box-shadow: 0 16px 28px -10px rgb(0 0 0 / .45); opacity: .95; cursor: grabbing; will-change: transform; }
 .editar .no-dedo[data-tamanho]::after { content: attr(data-tamanho); position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 6; padding: 3px 10px; border-radius: 9px; background: var(--text); color: var(--bg); font-size: 14px; font-weight: 800; white-space: nowrap; }
 .alca { position: absolute; z-index: 4; width: 20px; height: 20px; border-radius: 50%; background: var(--accent); border: 3px solid var(--card); box-shadow: 0 1px 5px rgb(0 0 0 / .35); touch-action: none; }
 .alca::after { content: ""; position: absolute; inset: -12px; }
@@ -815,6 +818,30 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
   table.anos td[data-r]::before { content: attr(data-r); display: block; color: var(--muted); font-size: .76rem; font-weight: 500; }
 }
 #aviso { width: max-content; max-width: min(420px, calc(100vw - 32px)); }
+
+/* O aviso sobe para não tapar os botões da cópia de segurança. */
+body:has(.oferta-copia) #aviso { bottom: calc(var(--abas-altura) + 160px + env(safe-area-inset-bottom)); }
+
+/* Desenho da medida, da tampa até o monte */
+.desenho-tampa svg { display: block; width: min(100%, 270px); margin: 4px auto 12px; }
+.desenho-tampa .contorno { fill: none; }
+.desenho-tampa .reta { stroke: var(--accent); stroke-width: 3; stroke-dasharray: 6 4; fill: none; }
+.desenho-tampa .medida { stroke: var(--accent); stroke-width: 2; fill: none; }
+.desenho-tampa text { fill: var(--text); font-size: 14px; }
+.desenho-tampa .forte { fill: var(--accent); font-weight: 700; }
+
+/* ---------- Medir a densidade em "Chegou ração" ---------- */
+.medir-densidade .opcao .dica { margin: 2px 0 0; }
+.medir { border-top: 1px solid var(--line); padding-top: 12px; margin: 12px 0; }
+.medir h3 { margin: 0 0 10px; font-size: 1rem; }
+.passos-medir { margin: 4px 0 12px; padding-left: 22px; }
+.passos-medir li { margin-bottom: 6px; line-height: 1.35; }
+.tres-baldes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 10px; }
+.tres-baldes input { min-width: 0; }
+.duas .campo, .tres-baldes .campo { display: flex; flex-direction: column; justify-content: flex-end; }
+.medir-densidade .campo, .medir-densidade .campo:last-child { margin-bottom: 14px; }
+.segmentos button { overflow-wrap: anywhere; line-height: 1.2; }
+.desenho-tampa .superficie { fill: none; }
 
 /* Só na versão de teste: faixa dos dados de exemplo */
 #teste.exemplo { display: flex; align-items: center; justify-content: center; gap: 6px 14px; padding: 6px 12px; text-align: left; font-weight: 500; }
